@@ -1,6 +1,8 @@
-# pokeforge_mobile
+# PokeForge Mobile
 
-A new Flutter project.
+Đồ án lập trình ứng dụng di động.
+
+## Getting Started
 
 ## Getting Started
 
