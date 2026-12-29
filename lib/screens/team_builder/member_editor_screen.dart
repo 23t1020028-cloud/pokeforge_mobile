@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
-import '../../data/seed_data.dart';
+import '../../core/natures.dart';
 import '../../models/database_models.dart';
 import '../../models/pokemon_model.dart';
 import '../../models/team_model.dart';
@@ -107,7 +107,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                     itemCount: learnable.length,
                     itemBuilder: (_, idx) {
                       final slug = learnable[idx];
-                      final mv = SeedData.findMove(slug);
+                      final mv = context.read<PokedexProvider>().moveBySlug(slug);
                       final alreadyUsed = _draft.moves.contains(slug) &&
                           (moveIndex >= _draft.moves.length ||
                               _draft.moves[moveIndex] != slug);
@@ -166,7 +166,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
-          final items = SeedData.items
+          final items = context.read<PokedexProvider>().items
               .where((i) =>
                   query.isEmpty ||
                   i.displayName.toLowerCase().contains(query.toLowerCase()))
@@ -349,7 +349,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: _draft.nature,
                     decoration: const InputDecoration(labelText: 'Nature'),
-                    items: SeedData.natures
+                    items: NaturesData.all
                         .map(
                           (n) => DropdownMenuItem(
                             value: n.name,
@@ -466,7 +466,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                     itemBuilder: (_, idx) {
                       final slug =
                           idx < _draft.moves.length ? _draft.moves[idx] : null;
-                      final mv = slug != null ? SeedData.findMove(slug) : null;
+                      final mv = slug != null ? dex.moveBySlug(slug) : null;
                       final color = mv != null
                           ? AppConstants.typeColor(mv.type)
                           : cs.outline;

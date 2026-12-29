@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import '../core/constants.dart';
-import '../data/featured_teams_data.dart';
 import '../models/pokemon_model.dart';
 import '../models/team_model.dart';
 import '../services/showdown_codec.dart';
@@ -39,29 +38,7 @@ class TeamProvider extends ChangeNotifier {
     final rawTeams = await _storage.loadTeams(userKey);
     _clonedCount = await _storage.loadClonedCount();
 
-    if (rawTeams.isEmpty) {
-      // Khởi tạo sẵn 1 đội mẫu từ Featured Team đầu tiên để người dùng trải nghiệm Team Builder ngay.
-      final seed = FeaturedTeamsData.teams.first;
-      _teams = [
-        TeamModel(
-          id: 'team_starter_${userKey}_1',
-          name: seed.title,
-          description: seed.summary,
-          ruleset: 'level_50',
-          isDefault: true,
-          members: seed.members
-              .map(
-                (m) => m.copyWith(),
-              )
-              .toList(),
-          updatedAtIso: DateTime.now().toIso8601String(),
-          sourceFeaturedId: seed.id,
-        ),
-      ];
-      await _persist();
-    } else {
-      _teams = rawTeams.map(TeamModel.fromJson).toList();
-    }
+    _teams = rawTeams.map(TeamModel.fromJson).toList();
     notifyListeners();
   }
 

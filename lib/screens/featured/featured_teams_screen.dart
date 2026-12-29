@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../data/featured_teams_data.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../providers/team_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../widgets/featured_team_card.dart';
+import '../../widgets/pagination_bar.dart';
+import '../../widgets/pokeball_logo.dart';
 import '../team_builder/team_editor_screen.dart';
 import 'featured_team_detail_screen.dart';
 
@@ -16,8 +17,19 @@ class FeaturedTeamsScreen extends StatefulWidget {
 }
 
 class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
+  static const List<String> _archetypes = [
+    'Tất cả',
+    'Balance',
+    'Rain',
+    'Sun',
+    'Trick Room',
+    'Hyper Offense',
+  ];
+
+  static const int _pageSize = 6;
   String _selectedFormat = 'Tất cả';
   String _query = '';
+  int _page = 1;
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +38,8 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
     final themeProv = context.watch<ThemeProvider>();
     final cs = Theme.of(context).colorScheme;
 
-    final teams = FeaturedTeamsData.teams.where((t) {
+    final sourceTeams = dex.featuredTeams;
+    final teams = sourceTeams.where((t) {
       final matchFormat =
           _selectedFormat == 'Tất cả' || t.archetype == _selectedFormat;
       final q = _query.trim().toLowerCase();
@@ -41,29 +54,51 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
       return matchFormat && matchText;
     }).toList();
 
+    final totalTeams = teams.length;
+    final totalPages = (totalTeams / _pageSize).ceil().clamp(1, 999);
+    final safePage = _page.clamp(1, totalPages);
+    final start = (safePage - 1) * _pageSize;
+    final pageTeams = teams.skip(start).take(_pageSize).toList();
+
     return Scaffold(
       appBar: AppBar(
-        title: Row(
+        title: const Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF5B6CFA), Color(0xFFFF5A5F)],
-                ),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(
-                Icons.bolt_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Text('PokéForge'),
+            PokeballLogo(size: 28),
+            SizedBox(width: 8),
+            Text('PokéForge'),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: dex.connectedToServer
+                ? 'Đã kết nối server (nhấn để đồng bộ lại)'
+                : 'Đồng bộ từ pokeforge_server',
+            icon: dex.isSyncing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    dex.connectedToServer
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_download_outlined,
+                    color: dex.connectedToServer ? const Color(0xFF10B981) : null,
+                  ),
+            onPressed: dex.isSyncing
+                ? null
+                : () async {
+                    await dex.syncFromServer();
+                    if (!context.mounted || dex.syncMessage == null) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(dex.syncMessage!),
+                        behavior: SnackBarBehavior.floating,
+                      ),
+                    );
+                  },
+          ),
           IconButton(
             tooltip: 'Đổi Dark / Light Mode',
             icon: Icon(
@@ -127,7 +162,7 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
                   children: [
                     _HeroMetric(
                       label: 'Đội Meta',
-                      value: '${FeaturedTeamsData.teams.length}',
+                      value: '${sourceTeams.length}',
                     ),
                     const SizedBox(width: 18),
                     _HeroMetric(
@@ -149,7 +184,10 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
               hintText: 'Tìm đội hình, Pokémon (vd: Incineroar, Rain)...',
               prefixIcon: Icon(Icons.search_rounded),
             ),
-            onChanged: (v) => setState(() => _query = v),
+            onChanged: (v) => setState(() {
+              _query = v;
+              _page = 1;
+            }),
           ),
           const SizedBox(height: 12),
 
@@ -158,22 +196,39 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
             height: 36,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: FeaturedTeamsData.formats.length,
+              itemCount: _archetypes.length,
               separatorBuilder: (c, i) => const SizedBox(width: 8),
               itemBuilder: (context, idx) {
-                final f = FeaturedTeamsData.formats[idx];
+                final f = _archetypes[idx];
                 final selected = _selectedFormat == f;
                 return ChoiceChip(
                   label: Text(f),
                   selected: selected,
-                  onSelected: (_) => setState(() => _selectedFormat = f),
+                  onSelected: (_) => setState(() {
+                    _selectedFormat = f;
+                    _page = 1;
+                  }),
                 );
               },
             ),
           ),
           const SizedBox(height: 14),
 
-          if (teams.isEmpty)
+          if (dex.isSyncing && teams.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 48),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 12),
+                    Text('Đang tải đội hình từ pokeforge_server...'),
+                  ],
+                ),
+              ),
+            )
+          else if (teams.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Center(
@@ -184,10 +239,11 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
               ),
             )
           else
-            ...teams.map(
+            ...pageTeams.map(
               (team) => FeaturedTeamCard(
                 team: team,
                 resolvePokemon: dex.byId,
+                resolveItemImage: (slug) => dex.itemBySlug(slug)?.spriteUrl,
                 onTap: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -211,6 +267,13 @@ class _FeaturedTeamsScreenState extends State<FeaturedTeamsScreen> {
                   );
                 },
               ),
+            ),
+          if (teams.isNotEmpty)
+            PaginationBar(
+              currentPage: safePage,
+              totalPages: totalPages,
+              totalItems: totalTeams,
+              onPageChanged: (p) => setState(() => _page = p),
             ),
         ],
       ),

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pokeforge_mobile/data/seed_data.dart';
+import 'package:pokeforge_mobile/core/natures.dart';
+import 'package:pokeforge_mobile/models/database_models.dart';
+import 'package:pokeforge_mobile/models/pokemon_model.dart';
 import 'package:pokeforge_mobile/models/team_model.dart';
 import 'package:pokeforge_mobile/models/user_model.dart';
 import 'package:pokeforge_mobile/services/showdown_codec.dart';
@@ -8,10 +10,69 @@ import 'package:pokeforge_mobile/services/team_analyzer.dart';
 import 'package:pokeforge_mobile/services/type_calculator.dart';
 
 void main() {
+  final sampleCatalog = [
+    const PokemonModel(
+      id: 445,
+      name: 'garchomp',
+      types: ['dragon', 'ground'],
+      baseStats: {
+        'hp': 108,
+        'attack': 130,
+        'defense': 95,
+        'special_attack': 80,
+        'special_defense': 85,
+        'speed': 102,
+      },
+      abilities: [PokemonAbilitySlot(name: 'rough-skin', isHidden: true)],
+      learnableMoves: ['earthquake', 'dragon-claw'],
+    ),
+    const PokemonModel(
+      id: 727,
+      name: 'incineroar',
+      types: ['fire', 'dark'],
+      baseStats: {
+        'hp': 95,
+        'attack': 115,
+        'defense': 90,
+        'special_attack': 80,
+        'special_defense': 90,
+        'speed': 60,
+      },
+      abilities: [PokemonAbilitySlot(name: 'intimidate', isHidden: true)],
+      learnableMoves: ['fake-out', 'flare-blitz', 'knock-off', 'parting-shot'],
+    ),
+    const PokemonModel(
+      id: 1000,
+      name: 'gholdengo',
+      types: ['steel', 'ghost'],
+      baseStats: {
+        'hp': 87,
+        'attack': 60,
+        'defense': 95,
+        'special_attack': 133,
+        'special_defense': 91,
+        'speed': 84,
+      },
+      abilities: [PokemonAbilitySlot(name: 'good-as-gold')],
+      learnableMoves: ['make-it-rain', 'shadow-ball', 'thunderbolt', 'flash-cannon'],
+    ),
+  ];
+
+  final sampleMoves = {
+    'fake-out': const MoveModel(name: 'fake-out', type: 'normal', category: 'physical', power: 40),
+    'flare-blitz': const MoveModel(name: 'flare-blitz', type: 'fire', category: 'physical', power: 120),
+    'knock-off': const MoveModel(name: 'knock-off', type: 'dark', category: 'physical', power: 65),
+    'parting-shot': const MoveModel(name: 'parting-shot', type: 'dark', category: 'status'),
+    'make-it-rain': const MoveModel(name: 'make-it-rain', type: 'steel', category: 'special', power: 120),
+    'shadow-ball': const MoveModel(name: 'shadow-ball', type: 'ghost', category: 'special', power: 80),
+    'thunderbolt': const MoveModel(name: 'thunderbolt', type: 'electric', category: 'special', power: 90),
+    'flash-cannon': const MoveModel(name: 'flash-cannon', type: 'steel', category: 'special', power: 80),
+  };
+
   group('StatCalculator', () {
     test('calculates standard Lv.50 Garchomp stats accurately', () {
-      final garchomp = SeedData.pokemon.firstWhere((p) => p.id == 445);
-      final jolly = SeedData.findNature('jolly');
+      final garchomp = sampleCatalog.firstWhere((p) => p.id == 445);
+      final jolly = NaturesData.find('jolly');
       final stats = StatCalculator.calculateStats(
         baseStats: garchomp.baseStats,
         level: 50,
@@ -103,27 +164,24 @@ void main() {
 
       final analysis = TeamAnalyzer.analyze(
         members: members,
-        resolvePokemon: (id) =>
-            SeedData.pokemon.where((p) => p.id == id).firstOrNull,
-        resolveMove: SeedData.findMove,
-        resolveNature: SeedData.findNature,
-        candidates: SeedData.pokemon,
+        resolvePokemon: (id) => sampleCatalog.where((p) => p.id == id).firstOrNull,
+        resolveMove: (slug) => sampleMoves[slug],
+        resolveNature: NaturesData.find,
+        candidates: sampleCatalog,
       );
       expect(analysis.size, 2);
       expect(analysis.coveredTypes, isNotEmpty);
 
       final paste = ShowdownCodec.exportTeam(
         members: members,
-        resolvePokemon: (id) =>
-            SeedData.pokemon.where((p) => p.id == id).firstOrNull,
+        resolvePokemon: (id) => sampleCatalog.where((p) => p.id == id).firstOrNull,
       );
       expect(paste, contains('Incineroar @ Sitrus Berry'));
       expect(paste, contains('Make It Rain'));
 
       final reimported = ShowdownCodec.importTeam(
         rawText: paste,
-        findPokemonBySlug: (slug) =>
-            SeedData.pokemon.where((p) => p.name == slug).firstOrNull,
+        findPokemonBySlug: (slug) => sampleCatalog.where((p) => p.name == slug).firstOrNull,
       );
       expect(reimported.warnings, isEmpty);
       expect(reimported.members.length, 2);
@@ -131,19 +189,21 @@ void main() {
     });
   });
 
-  group('UserModel DummyJSON parsing', () {
-    test('parses DummyJSON login response correctly', () {
-      final user = UserModel.fromDummyJson({
-        'id': 1,
-        'username': 'emilys',
-        'email': 'emily.johnson@x.dummyjson.com',
-        'firstName': 'Emily',
-        'lastName': 'Johnson',
-        'image': 'https://dummyjson.com/icon/emilys/128',
-      }, token: 'jwt_demo');
-      expect(user.fullName, 'Emily Johnson');
-      expect(user.initials, 'EJ');
-      expect(user.accessToken, 'jwt_demo');
+  group('UserModel server parsing', () {
+    test('parses pokeforge_server user response correctly', () {
+      final user = UserModel.fromServerJson({
+        'id': 7,
+        'firebase_uid': 'uid_abc123',
+        'email': 'trainer@pokeforge.app',
+        'display_name': 'Red Ketchum',
+        'avatar_url': 'https://example.com/red.png',
+        'role': 'user',
+        'is_active': true,
+      }, idToken: 'fb_token');
+      expect(user.fullName, 'Red Ketchum');
+      expect(user.initials, 'RK');
+      expect(user.idToken, 'fb_token');
+      expect(user.firebaseUid, 'uid_abc123');
     });
   });
 }

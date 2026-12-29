@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
-import '../../data/seed_data.dart';
 import '../../models/pokemon_model.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../providers/team_provider.dart';
@@ -208,7 +207,7 @@ class PokemonDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   ...pokemon.abilities.map((ab) {
-                    final info = SeedData.findAbility(ab.name);
+                    final info = dex.abilityBySlug(ab.name);
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Row(
@@ -308,7 +307,7 @@ class PokemonDetailScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   ...pokemon.learnableMoves.take(12).map((slug) {
-                    final mv = SeedData.findMove(slug);
+                    final mv = dex.moveBySlug(slug);
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,

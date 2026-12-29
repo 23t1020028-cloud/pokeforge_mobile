@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../core/constants.dart';
 import '../models/user_model.dart';
+import 'google_auth_helper.dart';
 import 'storage_service.dart';
 
 class AuthException implements Exception {
@@ -12,114 +13,177 @@ class AuthException implements Exception {
   String toString() => message;
 }
 
-/// Dịch vụ xác thực kết hợp **DummyJSON REST API** (`https://dummyjson.com`):
-/// - `POST /auth/login` để lấy `accessToken` và thông tin user thật từ DummyJSON.
-/// - `GET /auth/me` với Bearer token để khôi phục hồ sơ khi mở lại app.
-/// - `POST /users/add` để đăng ký (vì DummyJSON không lưu DB thật cho user mới,
-///   app đồng thời lưu tài khoản đăng ký mới vào SharedPreferences để đăng nhập lại được).
+/// Xác thực thật qua **Firebase Auth REST API** (project `pokeforge-28d92`)
+/// và đồng bộ tài khoản với backend **`pokeforge_server`**:
+/// - `POST /api/v1/auth/sync` (Bearer Firebase ID Token)
+/// - `GET /api/v1/auth/me`
+/// - `PATCH /api/v1/auth/me`
+/// - `POST /api/v1/auth/logout`
 class AuthService {
   final StorageService _storage;
   final http.Client _client;
+  final String _firebaseApiKey;
+  final String _serverBaseUrl;
 
-  AuthService(this._storage, {http.Client? client})
-      : _client = client ?? http.Client();
+  AuthService(
+    this._storage, {
+    http.Client? client,
+    this._firebaseApiKey = AppConstants.firebaseApiKey,
+    this._serverBaseUrl = AppConstants.serverApiBaseUrl,
+  }) : _client = client ?? http.Client();
 
-  String _userKey(UserModel user) => user.username.toLowerCase();
+  String _userKey(UserModel user) => user.email.toLowerCase();
 
   Future<UserModel> _mergeOverride(UserModel user) async {
     final override = await _storage.loadProfileOverride(_userKey(user));
     if (override == null) return user;
     return user.copyWith(
-      firstName: override['firstName']?.toString(),
-      lastName: override['lastName']?.toString(),
-      email: override['email']?.toString(),
-      avatarUrl: override['avatarUrl']?.toString(),
       trainerTitle: override['trainerTitle']?.toString(),
       favoriteType: override['favoriteType']?.toString(),
       bio: override['bio']?.toString(),
     );
   }
 
-  Future<UserModel> login({
-    required String username,
-    required String password,
-  }) async {
-    final cleanUser = username.trim();
-    if (cleanUser.isEmpty || password.isEmpty) {
-      throw const AuthException('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.');
+  String _mapFirebaseError(String code) {
+    switch (code) {
+      case 'EMAIL_NOT_FOUND':
+      case 'INVALID_PASSWORD':
+      case 'INVALID_LOGIN_CREDENTIALS':
+        return 'Sai email hoặc mật khẩu.';
+      case 'USER_DISABLED':
+        return 'Tài khoản này đã bị vô hiệu hóa.';
+      case 'EMAIL_EXISTS':
+        return 'Email này đã được đăng ký.';
+      case 'INVALID_EMAIL':
+        return 'Địa chỉ email không hợp lệ.';
+      case 'WEAK_PASSWORD':
+        return 'Mật khẩu quá yếu (cần ít nhất 6 ký tự).';
+      case 'TOO_MANY_ATTEMPTS_TRY_LATER':
+        return 'Quá nhiều lần thử. Vui lòng thử lại sau.';
+      default:
+        return 'Xác thực Firebase thất bại ($code).';
     }
+  }
 
-    // 1. Kiểm tra tài khoản đăng ký cục bộ trước (cho phép đăng nhập bằng username hoặc email)
-    final localUsers = await _storage.loadLocalUsers();
-    final matchedLocal = localUsers.where((u) {
-      final un = (u['username'] ?? '').toString().toLowerCase();
-      final em = (u['email'] ?? '').toString().toLowerCase();
-      final input = cleanUser.toLowerCase();
-      return (un == input || em == input) && u['password'] == password;
-    }).toList();
+  Future<UserModel> _syncWithServer({
+    required String idToken,
+    String? refreshToken,
+    String? fallbackEmail,
+    String? fallbackDisplayName,
+    String? fallbackUid,
+  }) async {
+    final uri = Uri.parse('$_serverBaseUrl/auth/sync');
+    final res = await _client
+        .post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $idToken',
+          },
+        )
+        .timeout(const Duration(seconds: 20));
 
-    if (matchedLocal.isNotEmpty) {
-      final u = matchedLocal.first;
+    if (res.statusCode == 200) {
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      final userJson = Map<String, dynamic>.from(
+        (body['data']?['user'] as Map?) ?? {},
+      );
+      if (userJson.isEmpty) {
+        throw const AuthException('Server không trả về thông tin tài khoản.');
+      }
+      if ((userJson['display_name'] ?? '').toString().trim().isEmpty &&
+          fallbackDisplayName != null &&
+          fallbackDisplayName.isNotEmpty) {
+        userJson['display_name'] = fallbackDisplayName;
+      }
+      if ((userJson['email'] ?? '').toString().trim().isEmpty &&
+          fallbackEmail != null) {
+        userJson['email'] = fallbackEmail;
+      }
+      if ((userJson['firebase_uid'] ?? '').toString().isEmpty &&
+          fallbackUid != null) {
+        userJson['firebase_uid'] = fallbackUid;
+      }
       final model = await _mergeOverride(
-        UserModel.fromDummyJson({
-          ...u,
-          'isLocalAccount': true,
-        }, token: 'local_token_${u['username']}'),
+        UserModel.fromServerJson(
+          userJson,
+          idToken: idToken,
+          refreshToken: refreshToken,
+        ),
       );
       await _storage.saveSessionUser(model.toJson());
       return model;
     }
 
-    // 2. Gọi DummyJSON POST /auth/login
+    String serverMsg = 'Không đồng bộ được tài khoản với server (HTTP ${res.statusCode}).';
     try {
-      final uri = Uri.parse('${AppConstants.dummyJsonBaseUrl}/auth/login');
-      final response = await _client
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (body['message'] != null) serverMsg = body['message'].toString();
+    } catch (_) {}
+    throw AuthException(serverMsg);
+  }
+
+  Future<UserModel> login({
+    required String email,
+    required String password,
+  }) async {
+    final cleanEmail = email.trim();
+    if (cleanEmail.isEmpty || password.isEmpty) {
+      throw const AuthException('Vui lòng nhập đầy đủ email và mật khẩu.');
+    }
+
+    try {
+      final uri = Uri.parse(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$_firebaseApiKey',
+      );
+      final res = await _client
           .post(
             uri,
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'username': cleanUser,
+              'email': cleanEmail,
               'password': password,
-              'expiresInMins': 120,
+              'returnSecureToken': true,
             }),
           )
-          .timeout(const Duration(seconds: 12));
+          .timeout(const Duration(seconds: 15));
 
-      if (response.statusCode == 200) {
-        final data = Map<String, dynamic>.from(jsonDecode(response.body));
-        final token = data['accessToken']?.toString();
-        final model = await _mergeOverride(
-          UserModel.fromDummyJson(data, token: token),
-        );
-        await _storage.saveSessionUser(model.toJson());
-        return model;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final code = data['error']?['message']?.toString() ?? 'UNKNOWN';
+        throw AuthException(_mapFirebaseError(code));
       }
 
-      if (response.statusCode == 400 || response.statusCode == 401) {
-        throw const AuthException(
-          'Sai tài khoản hoặc mật khẩu. Thử demo DummyJSON: emilys / emilyspass',
-        );
-      }
-      throw AuthException('Đăng nhập thất bại (HTTP ${response.statusCode}).');
+      final idToken = data['idToken']?.toString() ?? '';
+      final refreshToken = data['refreshToken']?.toString();
+      final displayName = data['displayName']?.toString();
+      final uid = data['localId']?.toString();
+
+      return await _syncWithServer(
+        idToken: idToken,
+        refreshToken: refreshToken,
+        fallbackEmail: cleanEmail,
+        fallbackDisplayName: displayName,
+        fallbackUid: uid,
+      );
     } on AuthException {
       rethrow;
     } catch (_) {
       throw const AuthException(
-        'Không kết nối được DummyJSON. Hãy kiểm tra Internet hoặc đăng ký tài khoản cục bộ.',
+        'Không kết nối được tới Firebase hoặc pokeforge_server. Kiểm tra Internet.',
       );
     }
   }
 
   Future<UserModel> register({
-    required String username,
     required String email,
     required String password,
     required String fullName,
   }) async {
-    final cleanUser = username.trim();
     final cleanEmail = email.trim().toLowerCase();
-    if (cleanUser.length < 3) {
-      throw const AuthException('Tên đăng nhập phải có ít nhất 3 ký tự.');
+    final cleanName = fullName.trim();
+    if (cleanName.isEmpty) {
+      throw const AuthException('Vui lòng nhập tên hiển thị.');
     }
     if (!cleanEmail.contains('@') || !cleanEmail.contains('.')) {
       throw const AuthException('Email không hợp lệ.');
@@ -128,120 +192,213 @@ class AuthService {
       throw const AuthException('Mật khẩu phải có ít nhất 6 ký tự.');
     }
 
-    final localUsers = await _storage.loadLocalUsers();
-    final exists = localUsers.any(
-      (u) =>
-          (u['username'] ?? '').toString().toLowerCase() ==
-              cleanUser.toLowerCase() ||
-          (u['email'] ?? '').toString().toLowerCase() == cleanEmail,
-    );
-    if (exists) {
-      throw const AuthException('Username hoặc Email đã tồn tại trên thiết bị.');
-    }
-
-    final nameParts = fullName.trim().split(RegExp(r'\s+'));
-    final firstName = nameParts.isNotEmpty && nameParts.first.isNotEmpty
-        ? nameParts.first
-        : cleanUser;
-    final lastName =
-        nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
-
-    // Gửi lên DummyJSON /users/add (simulation endpoint) để giữ đúng luồng REST API
-    var assignedId = DateTime.now().millisecondsSinceEpoch % 100000;
     try {
-      final uri = Uri.parse('${AppConstants.dummyJsonBaseUrl}/users/add');
-      final response = await _client
+      final signUpUri = Uri.parse(
+        'https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$_firebaseApiKey',
+      );
+      final res = await _client
           .post(
-            uri,
+            signUpUri,
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode({
-              'username': cleanUser,
               'email': cleanEmail,
               'password': password,
-              'firstName': firstName,
-              'lastName': lastName,
+              'returnSecureToken': true,
             }),
           )
-          .timeout(const Duration(seconds: 8));
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final json = jsonDecode(response.body) as Map<String, dynamic>;
-        assignedId = (json['id'] as num?)?.toInt() ?? assignedId;
+          .timeout(const Duration(seconds: 15));
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        final code = data['error']?['message']?.toString() ?? 'UNKNOWN';
+        throw AuthException(_mapFirebaseError(code));
       }
+
+      var idToken = data['idToken']?.toString() ?? '';
+      final refreshToken = data['refreshToken']?.toString();
+      final uid = data['localId']?.toString();
+
+      // Cập nhật displayName lên Firebase trước khi sync về server
+      try {
+        final updateUri = Uri.parse(
+          'https://identitytoolkit.googleapis.com/v1/accounts:update?key=$_firebaseApiKey',
+        );
+        final uRes = await _client
+            .post(
+              updateUri,
+              headers: const {'Content-Type': 'application/json'},
+              body: jsonEncode({
+                'idToken': idToken,
+                'displayName': cleanName,
+                'returnSecureToken': true,
+              }),
+            )
+            .timeout(const Duration(seconds: 10));
+        if (uRes.statusCode == 200) {
+          final uData = jsonDecode(uRes.body) as Map<String, dynamic>;
+          if (uData['idToken'] != null) {
+            idToken = uData['idToken'].toString();
+          }
+        }
+      } catch (_) {}
+
+      return await _syncWithServer(
+        idToken: idToken,
+        refreshToken: refreshToken,
+        fallbackEmail: cleanEmail,
+        fallbackDisplayName: cleanName,
+        fallbackUid: uid,
+      );
+    } on AuthException {
+      rethrow;
     } catch (_) {
-      // Cho phép đăng ký cục bộ ngay cả khi offline
+      throw const AuthException(
+        'Không thể đăng ký lúc này. Kiểm tra kết nối Internet.',
+      );
     }
-
-    final nowIso = DateTime.now().toIso8601String();
-    final record = {
-      'id': assignedId,
-      'username': cleanUser,
-      'email': cleanEmail,
-      'password': password,
-      'firstName': firstName,
-      'lastName': lastName,
-      'image': AppConstants.pokemonArtworkUrl(25),
-      'trainerTitle': 'Rookie Trainer',
-      'favoriteType': 'electric',
-      'bio': 'Thành viên mới của PokéForge!',
-      'createdAtIso': nowIso,
-      'isLocalAccount': true,
-    };
-    localUsers.add(record);
-    await _storage.saveLocalUsers(localUsers);
-
-    final user = UserModel.fromDummyJson(
-      record,
-      token: 'local_token_$cleanUser',
-    );
-    await _storage.saveSessionUser(user.toJson());
-    return user;
   }
 
-  /// Khôi phục phiên đăng nhập; nếu là tài khoản DummyJSON có accessToken thì xác thực lại với `/auth/me`.
+  /// Đăng nhập / đăng ký nhanh bằng Google (Firebase Auth Web Popup) và sync lên `pokeforge_server`.
+  Future<UserModel> loginWithGoogle() async {
+    try {
+      final result = await signInWithGoogleImpl();
+      return await _syncWithServer(
+        idToken: result.idToken,
+        refreshToken: result.refreshToken,
+        fallbackEmail: result.email,
+        fallbackDisplayName: result.displayName,
+        fallbackUid: result.uid,
+      );
+    } on AuthException {
+      rethrow;
+    } on UnsupportedError catch (e) {
+      throw AuthException(e.message ?? 'Thiết bị không hỗ trợ đăng nhập Google.');
+    } catch (e) {
+      throw AuthException(
+        e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
+  }
+
+  Future<String?> _refreshFirebaseToken(String refreshToken) async {
+    try {
+      final uri = Uri.parse(
+        'https://securetoken.googleapis.com/v1/token?key=$_firebaseApiKey',
+      );
+      final res = await _client
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/x-www-form-urlencoded'},
+            body: 'grant_type=refresh_token&refresh_token=${Uri.encodeQueryComponent(refreshToken)}',
+          )
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        return data['id_token']?.toString();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  /// Khôi phục phiên đăng nhập bằng refreshToken của Firebase & xác thực với `/api/v1/auth/me`.
   Future<UserModel?> restoreSession() async {
     final saved = await _storage.loadSessionUser();
     if (saved == null) return null;
-    final cachedUser = UserModel.fromDummyJson(saved);
+    final cached = UserModel.fromServerJson(saved);
 
-    if (!cachedUser.isLocalAccount &&
-        cachedUser.accessToken != null &&
-        cachedUser.accessToken!.isNotEmpty) {
-      try {
-        final uri = Uri.parse('${AppConstants.dummyJsonBaseUrl}/auth/me');
-        final res = await _client
-            .get(
-              uri,
-              headers: {'Authorization': 'Bearer ${cachedUser.accessToken}'},
-            )
-            .timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200) {
-          final json = Map<String, dynamic>.from(jsonDecode(res.body));
-          final refreshed = await _mergeOverride(
-            UserModel.fromDummyJson(json, token: cachedUser.accessToken),
-          );
-          await _storage.saveSessionUser(refreshed.toJson());
-          return refreshed;
-        }
-      } catch (_) {
-        // Offline hoặc token hết hạn → giữ session cached để vẫn demo mượt
+    var token = cached.idToken;
+    if (cached.refreshToken != null && cached.refreshToken!.isNotEmpty) {
+      final refreshed = await _refreshFirebaseToken(cached.refreshToken!);
+      if (refreshed != null && refreshed.isNotEmpty) {
+        token = refreshed;
       }
     }
-    return _mergeOverride(cachedUser);
+
+    if (token != null && token.isNotEmpty) {
+      try {
+        final uri = Uri.parse('$_serverBaseUrl/auth/me');
+        final res = await _client
+            .get(uri, headers: {'Authorization': 'Bearer $token'})
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode == 200) {
+          final body = jsonDecode(res.body) as Map<String, dynamic>;
+          final userJson = Map<String, dynamic>.from(
+            (body['data']?['user'] as Map?) ?? {},
+          );
+          final model = await _mergeOverride(
+            UserModel.fromServerJson(
+              userJson,
+              idToken: token,
+              refreshToken: cached.refreshToken,
+            ),
+          );
+          await _storage.saveSessionUser(model.toJson());
+          return model;
+        }
+        if (res.statusCode == 401 || res.statusCode == 403) {
+          await _storage.saveSessionUser(null);
+          return null;
+        }
+      } catch (_) {}
+    }
+    return _mergeOverride(cached.copyWith(idToken: token));
   }
 
   Future<UserModel> updateProfile(UserModel updated) async {
+    // Lưu phần thông tin mở rộng phía Trainer ở local
     await _storage.saveProfileOverride(_userKey(updated), {
-      'firstName': updated.firstName,
-      'lastName': updated.lastName,
-      'email': updated.email,
-      'avatarUrl': updated.avatarUrl,
       'trainerTitle': updated.trainerTitle,
       'favoriteType': updated.favoriteType,
       'bio': updated.bio,
     });
+
+    // Đồng bộ display_name & avatar_url lên server (nếu server đã có PATCH /auth/me)
+    if (updated.idToken != null && updated.idToken!.isNotEmpty) {
+      try {
+        final uri = Uri.parse('$_serverBaseUrl/auth/me');
+        final res = await _client
+            .patch(
+              uri,
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ${updated.idToken}',
+              },
+              body: jsonEncode({
+                'display_name': updated.fullName,
+                'avatar_url': updated.avatarUrl,
+              }),
+            )
+            .timeout(const Duration(seconds: 10));
+        if (res.statusCode == 200) {
+          final body = jsonDecode(res.body) as Map<String, dynamic>;
+          final userJson = Map<String, dynamic>.from(
+            (body['data']?['user'] as Map?) ?? {},
+          );
+          if (userJson.isNotEmpty) {
+            final synced = await _mergeOverride(
+              UserModel.fromServerJson(
+                userJson,
+                idToken: updated.idToken,
+                refreshToken: updated.refreshToken,
+              ),
+            );
+            await _storage.saveSessionUser(synced.toJson());
+            return synced;
+          }
+        }
+      } catch (_) {}
+    }
+
     await _storage.saveSessionUser(updated.toJson());
     return updated;
   }
 
-  Future<void> logout() => _storage.saveSessionUser(null);
+  Future<void> logout() async {
+    try {
+      await _client
+          .post(Uri.parse('$_serverBaseUrl/auth/logout'))
+          .timeout(const Duration(seconds: 6));
+    } catch (_) {}
+    await _storage.saveSessionUser(null);
+  }
 }

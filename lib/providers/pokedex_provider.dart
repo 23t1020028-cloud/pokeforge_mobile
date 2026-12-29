@@ -1,19 +1,26 @@
 import 'package:flutter/foundation.dart';
 import '../core/constants.dart';
-import '../data/seed_data.dart';
+import '../core/natures.dart';
 import '../models/database_models.dart';
 import '../models/pokemon_model.dart';
-import '../services/pokeapi_service.dart';
+import '../models/team_model.dart';
+import '../services/pokeforge_api_service.dart';
 import '../services/storage_service.dart';
 
 enum PokedexSort { dexAsc, nameAsc, bstDesc, speedDesc, attackDesc, spAtkDesc }
 
 class PokedexProvider extends ChangeNotifier {
-  final PokeApiService _api;
+  final PokeforgeApiService _serverApi;
   final StorageService _storage;
 
   final Map<int, PokemonModel> _catalog = {};
   final Set<int> _favorites = {};
+
+  List<MoveModel> _moves = [];
+  List<HeldItemModel> _items = [];
+  List<AbilityModel> _abilities = [];
+  List<FeaturedTeamModel> _featuredTeams = [];
+  bool _connectedToServer = false;
 
   String _searchQuery = '';
   String? _selectedType;
@@ -24,16 +31,18 @@ class PokedexProvider extends ChangeNotifier {
 
   bool _isSyncing = false;
   String? _syncMessage;
-  int _nextOffset = 0;
 
-  PokedexProvider(this._api, this._storage) {
-    for (final p in SeedData.pokemon) {
-      _catalog[p.id] = p;
-    }
+  PokedexProvider(this._storage, {PokeforgeApiService? serverApi})
+      : _serverApi = serverApi ?? PokeforgeApiService() {
     _init();
   }
 
   List<PokemonModel> get allPokemon => _catalog.values.toList();
+  List<MoveModel> get moves => _moves;
+  List<HeldItemModel> get items => _items;
+  List<AbilityModel> get abilities => _abilities;
+  List<FeaturedTeamModel> get featuredTeams => _featuredTeams;
+  bool get connectedToServer => _connectedToServer;
   Set<int> get favorites => _favorites;
   String get searchQuery => _searchQuery;
   String? get selectedType => _selectedType;
@@ -60,8 +69,31 @@ class PokedexProvider extends ChangeNotifier {
     return null;
   }
 
-  MoveModel? moveBySlug(String slug) => SeedData.findMove(slug);
-  NatureModel? natureBySlug(String slug) => SeedData.findNature(slug);
+  MoveModel? moveBySlug(String slug) {
+    final target = AppConstants.slugify(slug);
+    for (final m in _moves) {
+      if (m.name == target) return m;
+    }
+    return null;
+  }
+
+  AbilityModel? abilityBySlug(String slug) {
+    final target = AppConstants.slugify(slug);
+    for (final a in _abilities) {
+      if (a.name == target) return a;
+    }
+    return null;
+  }
+
+  HeldItemModel? itemBySlug(String slug) {
+    final target = AppConstants.slugify(slug);
+    for (final i in _items) {
+      if (i.name == target) return i;
+    }
+    return null;
+  }
+
+  NatureModel? natureBySlug(String slug) => NaturesData.find(slug);
 
   bool isFavorite(int id) => _favorites.contains(id);
 
@@ -132,6 +164,83 @@ class PokedexProvider extends ChangeNotifier {
       } catch (_) {}
     }
     notifyListeners();
+
+    await syncFromServer();
+  }
+
+  /// Đồng bộ toàn bộ Pokémon, Moves, Items, Abilities và Featured Teams từ `pokeforge_server`.
+  Future<void> syncFromServer() async {
+    if (_isSyncing) return;
+    _isSyncing = true;
+    _syncMessage = 'Đang tải dữ liệu từ pokeforge_server...';
+    notifyListeners();
+    try {
+      final results = await Future.wait([
+        _serverApi.fetchAllPokemon(),
+        _serverApi.fetchAllMoves(),
+        _serverApi.fetchAllItems(),
+        _serverApi.fetchAllAbilities(),
+      ]);
+
+      final serverPokemon = results[0] as List<PokemonModel>;
+      final serverMoves = results[1] as List<MoveModel>;
+      final serverItems = results[2] as List<HeldItemModel>;
+      final serverAbilities = results[3] as List<AbilityModel>;
+
+      if (serverPokemon.isNotEmpty) {
+        _catalog.clear();
+        for (final p in serverPokemon) {
+          _catalog[p.id] = p;
+        }
+        _connectedToServer = true;
+      }
+      if (serverMoves.isNotEmpty) _moves = serverMoves;
+      if (serverItems.isNotEmpty) _items = serverItems;
+      if (serverAbilities.isNotEmpty) _abilities = serverAbilities;
+
+      if (serverPokemon.isNotEmpty) {
+        final serverTeams = await _serverApi.fetchFeaturedTeams(
+          catalog: serverPokemon,
+          items: _items,
+        );
+        _featuredTeams = serverTeams;
+        await _storage.saveCachedPokemon(
+          serverPokemon.map((p) => p.toJson()).toList(),
+        );
+        _syncMessage =
+            'Đã đồng bộ ${serverPokemon.length} Pokémon, ${_moves.length} Moves, ${_items.length} Items, ${_featuredTeams.length} Featured Teams.';
+      } else {
+        _connectedToServer = false;
+        _syncMessage = 'Không kết nối được tới pokeforge_server.';
+      }
+    } catch (_) {
+      _connectedToServer = false;
+      _syncMessage = 'Không kết nối được tới pokeforge_server.';
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  /// Tìm trực tiếp 1 Pokémon từ `pokeforge_server`.
+  Future<PokemonModel?> fetchSingleFromServer(String query) async {
+    if (_isSyncing) return null;
+    _isSyncing = true;
+    _syncMessage = 'Đang tìm "$query" trên server...';
+    notifyListeners();
+    try {
+      final p = await _serverApi.fetchPokemonByQuery(query);
+      if (p != null) {
+        _catalog[p.id] = p;
+        _syncMessage = 'Đã tải ${p.displayName} từ server.';
+      } else {
+        _syncMessage = 'Không tìm thấy "$query" trên server.';
+      }
+      return p;
+    } finally {
+      _isSyncing = false;
+      notifyListeners();
+    }
   }
 
   Future<void> toggleFavorite(int id) async {
@@ -182,62 +291,5 @@ class PokedexProvider extends ChangeNotifier {
     _onlyLegendary = false;
     _sort = PokedexSort.dexAsc;
     notifyListeners();
-  }
-
-  /// Tải thêm lô Pokémon từ PokéAPI v2 và lưu cache vào SharedPreferences.
-  Future<void> loadMoreFromPokeApi({int count = 12}) async {
-    if (_isSyncing) return;
-    _isSyncing = true;
-    _syncMessage = 'Đang đồng bộ từ PokéAPI...';
-    notifyListeners();
-    try {
-      final fetched = await _api.fetchBatch(offset: _nextOffset, limit: count);
-      if (fetched.isNotEmpty) {
-        for (final p in fetched) {
-          if (!_catalog.containsKey(p.id)) {
-            _catalog[p.id] = p;
-          }
-        }
-        _nextOffset += count;
-        await _persistCache();
-        _syncMessage = 'Đã đồng bộ thêm ${fetched.length} Pokémon từ PokéAPI.';
-      } else {
-        _syncMessage = 'Không tải được dữ liệu (kiểm tra kết nối Internet).';
-      }
-    } finally {
-      _isSyncing = false;
-      notifyListeners();
-    }
-  }
-
-  /// Tìm trực tiếp 1 Pokémon trên PokéAPI khi chưa có trong catalog cục bộ.
-  Future<PokemonModel?> fetchSingleFromPokeApi(String query) async {
-    if (_isSyncing) return null;
-    _isSyncing = true;
-    _syncMessage = 'Đang tìm "$query" trên PokéAPI...';
-    notifyListeners();
-    try {
-      final p = await _api.fetchPokemon(query);
-      if (p != null) {
-        _catalog[p.id] = p;
-        await _persistCache();
-        _syncMessage = 'Đã thêm ${p.displayName} (${p.dexLabel}) từ PokéAPI.';
-      } else {
-        _syncMessage = 'Không tìm thấy "$query" trên PokéAPI.';
-      }
-      return p;
-    } finally {
-      _isSyncing = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> _persistCache() async {
-    final seedIds = SeedData.pokemon.map((e) => e.id).toSet();
-    final extras = _catalog.values
-        .where((p) => !seedIds.contains(p.id))
-        .map((p) => p.toJson())
-        .toList();
-    await _storage.saveCachedPokemon(extras);
   }
 }

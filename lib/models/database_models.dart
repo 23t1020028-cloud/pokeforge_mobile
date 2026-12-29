@@ -50,26 +50,33 @@ class HeldItemModel {
   final String name; // slug
   final String category;
   final String description;
+  final String? imageUrl;
 
   const HeldItemModel({
     required this.name,
     required this.category,
     required this.description,
+    this.imageUrl,
   });
 
   String get displayName => AppConstants.titleCase(name);
-  String get spriteUrl => AppConstants.itemSpriteUrl(name);
+  String get spriteUrl =>
+      (imageUrl != null && imageUrl!.isNotEmpty)
+          ? imageUrl!
+          : AppConstants.itemSpriteUrl(name);
 
   Map<String, dynamic> toJson() => {
         'name': name,
         'category': category,
         'description': description,
+        'imageUrl': imageUrl,
       };
 
   factory HeldItemModel.fromJson(Map<String, dynamic> json) => HeldItemModel(
         name: json['name'].toString(),
         category: json['category'].toString(),
         description: (json['description'] ?? '').toString(),
+        imageUrl: json['imageUrl']?.toString(),
       );
 }
 

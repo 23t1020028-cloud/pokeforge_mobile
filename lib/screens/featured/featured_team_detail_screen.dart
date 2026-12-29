@@ -98,12 +98,13 @@ class FeaturedTeamDetailScreen extends StatelessWidget {
                               label: Text(team.format),
                               visualDensity: VisualDensity.compact,
                             ),
-                            Chip(
-                              label: Text(
-                                '${team.winRate.toStringAsFixed(1)}% WR',
+                            if (team.winRate > 0)
+                              Chip(
+                                label: Text(
+                                  '${team.winRate.toStringAsFixed(1)}% WR',
+                                ),
+                                visualDensity: VisualDensity.compact,
                               ),
-                              visualDensity: VisualDensity.compact,
-                            ),
                           ],
                         ),
                         const SizedBox(height: 8),

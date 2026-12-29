@@ -50,7 +50,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Sử dụng DummyJSON REST API (/auth/login & /auth/me) hoặc đăng ký tài khoản Trainer mới để lưu đội hình riêng.',
+                  'Đăng nhập bằng tài khoản Firebase của PokéForge để đồng bộ hồ sơ với server.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
@@ -208,18 +208,14 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Icon(
-                      user.isLocalAccount
-                          ? Icons.phone_android
-                          : Icons.cloud_done_outlined,
+                    const Icon(
+                      Icons.cloud_done_outlined,
                       color: Colors.white70,
                       size: 14,
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      user.isLocalAccount
-                          ? 'Tài khoản cục bộ · Lưu trên thiết bị'
-                          : 'Đã xác thực qua DummyJSON REST API',
+                      'Đã xác thực Firebase · ${user.role.toUpperCase()}',
                       style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 11,
