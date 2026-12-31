@@ -9,6 +9,7 @@ import '../../providers/team_provider.dart';
 import '../../services/showdown_codec.dart';
 import '../../services/stat_calculator.dart';
 import '../../widgets/pokemon_sprite.dart';
+import '../../widgets/skill_widgets.dart';
 import '../../widgets/type_badge.dart';
 import 'member_editor_screen.dart';
 import 'team_analysis_view.dart';
@@ -95,10 +96,13 @@ class TeamEditorScreen extends StatelessWidget {
     );
 
     if (selected != null && context.mounted) {
+      final updated = await dex.ensureMovesForPokemon(selected);
+      final suggested = dex.suggestMovesFor(updated);
       final err = await teamProv.addPokemonToTeam(
         teamId: teamId,
-        pokemon: selected,
+        pokemon: updated,
         preferredPosition: preferredPosition,
+        initialMoves: suggested,
       );
       if (err != null && context.mounted) {
         ScaffoldMessenger.of(context)
@@ -312,9 +316,68 @@ class TeamEditorScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  '${member.item != null ? AppConstants.titleCase(member.item!) : 'No Item'} · ${AppConstants.titleCase(member.nature)} · EV ${member.evTotal}/510',
+                                  '${member.ability != null ? AppConstants.titleCase(member.ability!) : 'Chưa chọn Ability'} · ${member.item != null ? AppConstants.titleCase(member.item!) : 'No Item'} · ${AppConstants.titleCase(member.nature)} · EV ${member.evTotal}/510',
                                   style: const TextStyle(fontSize: 11),
                                 ),
+                                const SizedBox(height: 5),
+                                if (member.moves.isEmpty)
+                                  Text(
+                                    '+ Chạm để chọn 4 kỹ năng chiến đấu',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary,
+                                    ),
+                                  )
+                                else
+                                  Wrap(
+                                    spacing: 4,
+                                    runSpacing: 4,
+                                    children: member.moves.map((mvSlug) {
+                                      final mv = dex.moveBySlug(mvSlug);
+                                      final color = AppConstants.typeColor(
+                                        mv?.type ?? 'normal',
+                                      );
+                                      return InkWell(
+                                        borderRadius: BorderRadius.circular(6),
+                                        onTap: () => showMoveDetailSheet(
+                                          context,
+                                          slug: mvSlug,
+                                          move: mv,
+                                          pokemonTypes: p.types,
+                                          teraType: member.teraType,
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                color.withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: color.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            mv?.displayName ??
+                                                AppConstants.titleCase(mvSlug),
+                                            style: const TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                const SizedBox(height: 4),
                                 Text(
                                   'HP ${calc['hp']} | Atk ${calc['attack']} | Def ${calc['defense']} | SpA ${calc['special_attack']} | SpD ${calc['special_defense']} | Spe ${calc['speed']}',
                                   style: TextStyle(

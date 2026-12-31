@@ -181,6 +181,7 @@ class TeamProvider extends ChangeNotifier {
     required String teamId,
     required PokemonModel pokemon,
     int? preferredPosition,
+    List<String>? initialMoves,
   }) async {
     final idx = _teams.indexWhere((t) => t.id == teamId);
     if (idx < 0) return 'Không tìm thấy đội hình.';
@@ -204,6 +205,9 @@ class TeamProvider extends ChangeNotifier {
     final defaultAbility = pokemon.abilities.isNotEmpty
         ? pokemon.abilities.first.name
         : null;
+    final moves = (initialMoves != null && initialMoves.isNotEmpty)
+        ? initialMoves.take(4).toList()
+        : pokemon.learnableMoves.take(4).toList();
     final member = TeamPokemonModel(
       slotId: _newId('slot'),
       pokemonId: pokemon.id,
@@ -214,7 +218,7 @@ class TeamProvider extends ChangeNotifier {
       teraType: pokemon.types.isNotEmpty ? pokemon.types.first : null,
       evs: TeamPokemonModel.defaultEvs(),
       ivs: TeamPokemonModel.defaultIvs(),
-      moves: pokemon.learnableMoves.take(4).toList(),
+      moves: moves,
     );
 
     _teams[idx] = team.copyWith(members: [...team.members, member]);

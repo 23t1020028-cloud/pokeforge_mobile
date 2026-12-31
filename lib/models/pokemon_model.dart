@@ -50,13 +50,57 @@ class EvolutionNode {
       );
 }
 
+class PokemonMoveEntry {
+  final String slug;
+  final String learnMethod; // level-up | machine | tutor | egg | other
+  final int level;
+
+  const PokemonMoveEntry({
+    required this.slug,
+    this.learnMethod = 'other',
+    this.level = 0,
+  });
+
+  String get displayName => AppConstants.titleCase(slug);
+
+  String get methodBadge {
+    switch (learnMethod) {
+      case 'level-up':
+        return level > 0 ? 'Lv.$level' : 'Lv.1';
+      case 'machine':
+        return 'TM';
+      case 'tutor':
+        return 'Tutor';
+      case 'egg':
+        return 'Egg';
+      default:
+        return '';
+    }
+  }
+
+  Map<String, dynamic> toJson() => {
+        'slug': slug,
+        'learnMethod': learnMethod,
+        'level': level,
+      };
+
+  factory PokemonMoveEntry.fromJson(Map<String, dynamic> json) =>
+      PokemonMoveEntry(
+        slug: json['slug'].toString(),
+        learnMethod: (json['learnMethod'] ?? 'other').toString(),
+        level: (json['level'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class PokemonModel {
   final int id;
+  final int? nationalId;
   final String name;
   final List<String> types;
   final Map<String, int> baseStats;
   final List<PokemonAbilitySlot> abilities;
   final List<String> learnableMoves; // slug của move
+  final List<PokemonMoveEntry> moveEntries;
   final int height; // decimetres
   final int weight; // hectograms
   final String generation;
@@ -71,11 +115,13 @@ class PokemonModel {
 
   const PokemonModel({
     required this.id,
+    this.nationalId,
     required this.name,
     required this.types,
     required this.baseStats,
     required this.abilities,
     required this.learnableMoves,
+    this.moveEntries = const [],
     this.height = 10,
     this.weight = 100,
     this.generation = 'generation-i',
@@ -89,11 +135,13 @@ class PokemonModel {
     this.evolution,
   });
 
+  int get effectiveNationalId => nationalId ?? id;
   String get displayName => AppConstants.titleCase(name);
-  String get dexLabel => AppConstants.formatDexNumber(id);
-  String get effectiveSprite => spriteUrl ?? AppConstants.pokemonSpriteUrl(id);
+  String get dexLabel => AppConstants.formatDexNumber(effectiveNationalId);
+  String get effectiveSprite =>
+      spriteUrl ?? AppConstants.pokemonSpriteUrl(effectiveNationalId);
   String get effectiveArtwork =>
-      artworkUrl ?? AppConstants.pokemonArtworkUrl(id);
+      artworkUrl ?? AppConstants.pokemonArtworkUrl(effectiveNationalId);
 
   int get baseStatTotal =>
       baseStats.values.fold(0, (sum, value) => sum + value);
@@ -109,13 +157,50 @@ class PokemonModel {
   double get heightMeters => height / 10.0;
   double get weightKg => weight / 10.0;
 
+  PokemonMoveEntry? moveEntryFor(String slug) {
+    final target = AppConstants.slugify(slug);
+    for (final e in moveEntries) {
+      if (e.slug == target) return e;
+    }
+    return null;
+  }
+
+  PokemonModel copyWith({
+    List<String>? learnableMoves,
+    List<PokemonMoveEntry>? moveEntries,
+  }) {
+    return PokemonModel(
+      id: id,
+      nationalId: nationalId,
+      name: name,
+      types: types,
+      baseStats: baseStats,
+      abilities: abilities,
+      learnableMoves: learnableMoves ?? this.learnableMoves,
+      moveEntries: moveEntries ?? this.moveEntries,
+      height: height,
+      weight: weight,
+      generation: generation,
+      genus: genus,
+      description: description,
+      isLegendary: isLegendary,
+      isMythical: isMythical,
+      isBaby: isBaby,
+      spriteUrl: spriteUrl,
+      artworkUrl: artworkUrl,
+      evolution: evolution,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
+        'nationalId': nationalId,
         'name': name,
         'types': types,
         'baseStats': baseStats,
         'abilities': abilities.map((a) => a.toJson()).toList(),
         'learnableMoves': learnableMoves,
+        'moveEntries': moveEntries.map((m) => m.toJson()).toList(),
         'height': height,
         'weight': weight,
         'generation': generation,
@@ -131,6 +216,7 @@ class PokemonModel {
 
   factory PokemonModel.fromJson(Map<String, dynamic> json) => PokemonModel(
         id: (json['id'] as num).toInt(),
+        nationalId: (json['nationalId'] as num?)?.toInt(),
         name: json['name'].toString(),
         types: List<String>.from(json['types'] ?? const []),
         baseStats: (json['baseStats'] as Map? ?? {})
@@ -140,6 +226,10 @@ class PokemonModel {
                 PokemonAbilitySlot.fromJson(Map<String, dynamic>.from(e)))
             .toList(),
         learnableMoves: List<String>.from(json['learnableMoves'] ?? const []),
+        moveEntries: (json['moveEntries'] as List? ?? [])
+            .map((e) =>
+                PokemonMoveEntry.fromJson(Map<String, dynamic>.from(e)))
+            .toList(),
         height: (json['height'] as num?)?.toInt() ?? 10,
         weight: (json['weight'] as num?)?.toInt() ?? 100,
         generation: (json['generation'] ?? 'generation-i').toString(),

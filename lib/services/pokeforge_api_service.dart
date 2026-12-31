@@ -164,8 +164,8 @@ class PokeforgeApiService {
         rentalCode: rentalCode,
         eventTag: (row['source'] ?? 'PokeChamp').toString(),
         winRate: 0.0,
-        summary: 'Đội hình từ pokeforge_server · Replica Code: $rentalCode',
-        tags: ['Server', 'Doubles', if (rentalCode.isNotEmpty) rentalCode],
+        summary: _cleanText(row['summary'] ?? row['description']),
+        tags: ['Doubles', if (rentalCode.isNotEmpty) rentalCode],
         members: members,
       );
     }).toList();
@@ -238,23 +238,161 @@ class PokeforgeApiService {
     final spriteUrl = AppConstants.pokemonSpriteUrl(nationalId);
     final artworkUrl = AppConstants.pokemonArtworkUrl(nationalId);
 
+    final rawMoves = (row['moves'] ?? row['learnable_moves']) as List? ?? const [];
+    final parsedMoves = rawMoves
+        .map((m) => m is Map
+            ? (m['slug'] ?? m['name'] ?? '').toString()
+            : m.toString())
+        .map(AppConstants.slugify)
+        .where((s) => s.isNotEmpty)
+        .toList();
+
     return PokemonModel(
       id: id,
+      nationalId: nationalId,
       name: (row['slug'] ?? row['name'] ?? 'pokemon-$id').toString(),
       types: types,
       baseStats: baseStats,
       abilities: abilities,
-      learnableMoves: const [],
+      learnableMoves: parsedMoves,
       height: heightDm,
       weight: weightHg,
       generation: generation,
       genus: (row['genus'] ?? '').toString(),
-      description: (row['description'] ?? '').toString(),
+      description: _cleanText(row['description']),
       isLegendary: row['is_legendary'] == true,
       isMythical: row['is_mythical'] == true,
       spriteUrl: spriteUrl,
       artworkUrl: artworkUrl,
     );
+  }
+
+  /// Tải danh sách chiêu thức (learnset) của 1 Pokémon từ PokéAPI v2 (hỗ trợ CORS)
+  /// vì endpoint `/pokemon` trên `pokeforge_server` chưa trả mảng moves.
+  Future<List<PokemonMoveEntry>> fetchPokemonLearnset(
+    PokemonModel pokemon,
+  ) async {
+    final candidates = <String>[
+      ..._pokeApiSlugCandidates(pokemon.name),
+      pokemon.effectiveNationalId.toString(),
+    ];
+
+    final seen = <String>{};
+    for (final key in candidates) {
+      if (key.isEmpty || !seen.add(key)) continue;
+      try {
+        final uri = Uri.parse('https://pokeapi.co/api/v2/pokemon/$key');
+        final res =
+            await _client.get(uri).timeout(const Duration(seconds: 12));
+        if (res.statusCode != 200) continue;
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final rawMoves = body['moves'] as List? ?? const [];
+        if (rawMoves.isEmpty) continue;
+
+        final entries = <PokemonMoveEntry>[];
+        for (final item in rawMoves) {
+          if (item is! Map) continue;
+          final moveMap = item['move'] as Map?;
+          final slug = AppConstants.slugify(
+            (moveMap?['name'] ?? '').toString(),
+          );
+          if (slug.isEmpty) continue;
+
+          final details = item['version_group_details'] as List? ?? const [];
+          var bestMethod = 'other';
+          var bestLevel = 0;
+          var bestRank = 99;
+
+          for (final d in details) {
+            if (d is! Map) continue;
+            final methodMap = d['move_learn_method'] as Map?;
+            final method = (methodMap?['name'] ?? 'other').toString();
+            final lv = (d['level_learned_at'] as num?)?.toInt() ?? 0;
+            final rank = _learnMethodRank(method);
+            if (rank < bestRank ||
+                (rank == bestRank && method == 'level-up' && lv > bestLevel)) {
+              bestRank = rank;
+              bestMethod = method;
+              bestLevel = lv;
+            }
+          }
+
+          entries.add(
+            PokemonMoveEntry(
+              slug: slug,
+              learnMethod: bestMethod,
+              level: bestLevel,
+            ),
+          );
+        }
+
+        entries.sort((a, b) {
+          final rA = _learnMethodRank(a.learnMethod);
+          final rB = _learnMethodRank(b.learnMethod);
+          if (rA != rB) return rA.compareTo(rB);
+          if (a.learnMethod == 'level-up' && a.level != b.level) {
+            return a.level.compareTo(b.level);
+          }
+          return a.slug.compareTo(b.slug);
+        });
+
+        return entries;
+      } catch (_) {
+        continue;
+      }
+    }
+    return const [];
+  }
+
+  int _learnMethodRank(String method) {
+    switch (method) {
+      case 'level-up':
+        return 0;
+      case 'machine':
+        return 1;
+      case 'tutor':
+        return 2;
+      case 'egg':
+        return 3;
+      default:
+        return 4;
+    }
+  }
+
+  List<String> _pokeApiSlugCandidates(String rawSlug) {
+    final s = AppConstants.slugify(rawSlug);
+    if (s.isEmpty) return const [];
+    final out = <String>[];
+    if (s.startsWith('mega-')) {
+      final rest = s.substring(5);
+      if (rest.endsWith('-x') || rest.endsWith('-y')) {
+        final suffix = rest.substring(rest.length - 2);
+        final base = rest.substring(0, rest.length - 2);
+        out.add('$base-mega$suffix');
+        out.add(base);
+      } else {
+        out.add('$rest-mega');
+        out.add(rest);
+      }
+    } else if (s.startsWith('alolan-')) {
+      final base = s.substring(7);
+      out.add('$base-alola');
+      out.add(base);
+    } else if (s.startsWith('galarian-')) {
+      final base = s.substring(9);
+      out.add('$base-galar');
+      out.add(base);
+    } else if (s.startsWith('hisuian-')) {
+      final base = s.substring(8);
+      out.add('$base-hisui');
+      out.add(base);
+    } else if (s.startsWith('paldean-')) {
+      final base = s.substring(8);
+      out.add('$base-paldea');
+      out.add(base);
+    }
+    out.add(s);
+    return out;
   }
 
   String _cleanText(Object? raw) {
@@ -276,6 +414,7 @@ class PokeforgeApiService {
       accuracy: (row['accuracy'] as num?)?.toInt(),
       pp: (row['pp'] as num?)?.toInt() ?? 15,
       priority: (row['priority'] as num?)?.toInt() ?? 0,
+      target: _cleanText(row['target']),
       description: _cleanText(row['description']),
     );
   }
@@ -295,6 +434,7 @@ class PokeforgeApiService {
     return AbilityModel(
       name: (row['slug'] ?? row['name'] ?? '').toString(),
       description: _cleanText(row['description']),
+      pokemonCount: (row['pokemon_count'] as num?)?.toInt(),
     );
   }
 }

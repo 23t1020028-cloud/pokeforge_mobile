@@ -6,7 +6,9 @@ import '../../core/type_matrix.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../services/type_calculator.dart';
 import '../../widgets/pagination_bar.dart';
+import '../../widgets/skill_widgets.dart';
 import '../../widgets/type_badge.dart';
+import '../pokedex/pokemon_detail_screen.dart';
 
 class DatabaseHubScreen extends StatelessWidget {
   const DatabaseHubScreen({super.key});
@@ -422,35 +424,13 @@ class _MovesTabState extends State<_MovesTab> {
             itemCount: pageList.length,
             itemBuilder: (context, idx) {
               final m = pageList[idx];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  title: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          m.displayName,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      TypeBadge(type: m.type, compact: true),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 3),
-                      Text(
-                        '${AppConstants.titleCase(m.category)} · Power ${m.power ?? '—'} · Acc ${m.accuracy ?? '—'} · PP ${m.pp}${m.priority != 0 ? ' · Pri ${m.priority > 0 ? '+${m.priority}' : m.priority}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(m.description, style: const TextStyle(fontSize: 12)),
-                    ],
-                  ),
+              return SkillMoveCard(
+                slug: m.name,
+                move: m,
+                onTap: () => showMoveDetailSheet(
+                  context,
+                  slug: m.name,
+                  move: m,
                 ),
               );
             },
@@ -589,6 +569,22 @@ class _AbilitiesTabState extends State<_AbilitiesTab> {
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
+                  onTap: () {
+                    final dex = context.read<PokedexProvider>();
+                    showAbilityDetailSheet(
+                      context,
+                      abilitySlug: ab.name,
+                      info: ab,
+                      owners: dex.pokemonWithAbility(ab.name),
+                      onTapPokemon: (p) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PokemonDetailScreen(pokemon: p),
+                          ),
+                        );
+                      },
+                    );
+                  },
                   leading: const CircleAvatar(
                     child: Icon(Icons.auto_awesome, size: 18),
                   ),
@@ -600,6 +596,7 @@ class _AbilitiesTabState extends State<_AbilitiesTab> {
                     ab.description,
                     style: const TextStyle(fontSize: 12),
                   ),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
                 ),
               );
             },

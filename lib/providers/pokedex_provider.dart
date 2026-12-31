@@ -15,6 +15,8 @@ class PokedexProvider extends ChangeNotifier {
 
   final Map<int, PokemonModel> _catalog = {};
   final Set<int> _favorites = {};
+  final Set<int> _loadingMoveIds = {};
+  final Map<int, Future<PokemonModel>> _pendingLearnsetLoads = {};
 
   List<MoveModel> _moves = [];
   List<HeldItemModel> _items = [];
@@ -96,6 +98,167 @@ class PokedexProvider extends ChangeNotifier {
   NatureModel? natureBySlug(String slug) => NaturesData.find(slug);
 
   bool isFavorite(int id) => _favorites.contains(id);
+
+  bool isLoadingMovesFor(int pokemonId) => _loadingMoveIds.contains(pokemonId);
+
+  /// Danh sách tất cả Pokémon sở hữu một Ability (cả Normal lẫn Hidden).
+  List<PokemonModel> pokemonWithAbility(String abilitySlug) {
+    final target = AppConstants.slugify(abilitySlug);
+    final list = _catalog.values
+        .where((p) => p.abilities.any((a) => AppConstants.slugify(a.name) == target))
+        .toList()
+      ..sort((a, b) => a.effectiveNationalId.compareTo(b.effectiveNationalId));
+    return list;
+  }
+
+  /// Đảm bảo Pokémon đã có danh sách chiêu thức học được (`learnableMoves` & `moveEntries`).
+  /// Tự động tải từ PokéAPI và ghép với kho chiêu thức trên `pokeforge_server`,
+  /// hoặc fallback thông minh theo hệ của Pokémon nếu đang offline.
+  Future<PokemonModel> ensureMovesForPokemon(PokemonModel pokemon) {
+    final current = _catalog[pokemon.id] ?? pokemon;
+    if (current.learnableMoves.isNotEmpty && current.moveEntries.isNotEmpty) {
+      return Future.value(current);
+    }
+    final inFlight = _pendingLearnsetLoads[pokemon.id];
+    if (inFlight != null) return inFlight;
+
+    final future = _loadMovesForPokemon(current);
+    _pendingLearnsetLoads[pokemon.id] = future;
+    return future.whenComplete(() {
+      _pendingLearnsetLoads.remove(pokemon.id);
+    });
+  }
+
+  Future<PokemonModel> _loadMovesForPokemon(PokemonModel current) async {
+    _loadingMoveIds.add(current.id);
+    notifyListeners();
+    try {
+      var entries = await _serverApi.fetchPokemonLearnset(current);
+
+      // Nếu đã có learnableMoves sẵn (vd từ test/cache cũ) nhưng chưa có moveEntries:
+      if (entries.isEmpty && current.learnableMoves.isNotEmpty) {
+        entries = current.learnableMoves
+            .map((s) => PokemonMoveEntry(slug: AppConstants.slugify(s)))
+            .toList();
+      }
+
+      // Fallback offline: lọc các kỹ năng cùng hệ (STAB) + phổ biến từ kho _moves
+      if (entries.isEmpty && _moves.isNotEmpty) {
+        final stabTypes = {...current.types.map((t) => t.toLowerCase()), 'normal'};
+        final fallback = _moves
+            .where((m) => stabTypes.contains(m.type.toLowerCase()))
+            .take(36)
+            .map((m) => PokemonMoveEntry(slug: m.name, learnMethod: 'machine'))
+            .toList();
+        entries = fallback;
+      }
+
+      if (entries.isEmpty) return current;
+
+      final slugs = <String>[];
+      final seen = <String>{};
+      final dedupedEntries = <PokemonMoveEntry>[];
+      for (final e in entries) {
+        if (seen.add(e.slug)) {
+          slugs.add(e.slug);
+          dedupedEntries.add(e);
+        }
+      }
+
+      final updated = current.copyWith(
+        learnableMoves: slugs,
+        moveEntries: dedupedEntries,
+      );
+      _catalog[current.id] = updated;
+      _storage.saveCachedPokemon(
+        _catalog.values.map((p) => p.toJson()).toList(),
+      );
+      return updated;
+    } finally {
+      _loadingMoveIds.remove(current.id);
+      notifyListeners();
+    }
+  }
+
+  /// Gợi ý nhanh tối đa 4 kỹ năng chiến đấu tối ưu cho Pokémon (ưu tiên STAB theo chỉ số Atk/SpA cao hơn + chiêu bổ trợ/coverage).
+  List<String> suggestMovesFor(PokemonModel pokemon) {
+    final pool = pokemon.learnableMoves.isNotEmpty
+        ? pokemon.learnableMoves
+        : _moves.map((m) => m.name).toList();
+    if (pool.isEmpty) return const [];
+
+    final atk = pokemon.baseStats['attack'] ?? 80;
+    final spa = pokemon.baseStats['special_attack'] ?? 80;
+    final preferredCat = (atk - spa).abs() <= 12
+        ? null
+        : (atk > spa ? 'physical' : 'special');
+
+    final scored = <({String slug, double score, String type, String cat})>[];
+    for (final slug in pool) {
+      final mv = moveBySlug(slug);
+      if (mv == null) continue;
+      var score = 0.0;
+      if (mv.category == 'status') {
+        if (const {
+          'protect',
+          'detect',
+          'tailwind',
+          'trick-room',
+          'parting-shot',
+          'swords-dance',
+          'nasty-plot',
+          'calm-mind',
+          'dragon-dance',
+          'spore',
+          'will-o-wisp',
+          'thunder-wave',
+          'recover',
+          'roost',
+        }.contains(mv.name)) {
+          score = 88;
+        } else {
+          score = 35;
+        }
+      } else {
+        final pow = (mv.power ?? 50).toDouble();
+        final acc = ((mv.accuracy ?? 100).clamp(50, 100)) / 100.0;
+        score = pow * acc;
+        if (mv.isStabFor(pokemon.types)) score *= 1.35;
+        if (preferredCat != null && mv.category == preferredCat) {
+          score *= 1.22;
+        } else if (preferredCat != null && mv.category != preferredCat) {
+          score *= 0.72;
+        }
+        if (mv.priority > 0) score += 22;
+      }
+      scored.add((slug: slug, score: score, type: mv.type, cat: mv.category));
+    }
+
+    if (scored.isEmpty) return pool.take(4).toList();
+    scored.sort((a, b) => b.score.compareTo(a.score));
+
+    final chosen = <String>[];
+    final usedTypes = <String>{};
+    var hasStatus = false;
+
+    // Ưu tiên chọn đa dạng hệ STAB + coverage + tối đa 1 status bảo kê/setup
+    for (final item in scored) {
+      if (chosen.length >= 4) break;
+      if (item.cat == 'status') {
+        if (hasStatus) continue;
+        hasStatus = true;
+        chosen.add(item.slug);
+      } else if (!usedTypes.contains(item.type)) {
+        usedTypes.add(item.type);
+        chosen.add(item.slug);
+      }
+    }
+    for (final item in scored) {
+      if (chosen.length >= 4) break;
+      if (!chosen.contains(item.slug)) chosen.add(item.slug);
+    }
+    return chosen;
+  }
 
   List<PokemonModel> get filteredPokemon {
     final q = _searchQuery.trim().toLowerCase();
@@ -188,9 +351,23 @@ class PokedexProvider extends ChangeNotifier {
       final serverAbilities = results[3] as List<AbilityModel>;
 
       if (serverPokemon.isNotEmpty) {
+        final previousMoves = <int, ({List<String> slugs, List<PokemonMoveEntry> entries})>{
+          for (final entry in _catalog.entries)
+            if (entry.value.learnableMoves.isNotEmpty)
+              entry.key: (
+                slugs: entry.value.learnableMoves,
+                entries: entry.value.moveEntries,
+              ),
+        };
         _catalog.clear();
         for (final p in serverPokemon) {
-          _catalog[p.id] = p;
+          final cachedMoves = previousMoves[p.id];
+          _catalog[p.id] = (cachedMoves != null && p.learnableMoves.isEmpty)
+              ? p.copyWith(
+                  learnableMoves: cachedMoves.slugs,
+                  moveEntries: cachedMoves.entries,
+                )
+              : p;
         }
         _connectedToServer = true;
       }

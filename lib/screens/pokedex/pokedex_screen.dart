@@ -336,9 +336,13 @@ class _PokedexScreenState extends State<PokedexScreen> {
                               target ??= await teamProv.createTeam(
                                 name: 'Đội của tôi',
                               );
+                              final updated =
+                                  await dex.ensureMovesForPokemon(p);
+                              final suggested = dex.suggestMovesFor(updated);
                               final err = await teamProv.addPokemonToTeam(
                                 teamId: target.id,
-                                pokemon: p,
+                                pokemon: updated,
+                                initialMoves: suggested,
                               );
                               if (!context.mounted) return;
                               if (err != null) {

@@ -200,17 +200,19 @@ class FeaturedTeamCard extends StatelessWidget {
                   }).toList(),
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                team.summary,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: cs.onSurface.withValues(alpha: 0.78),
+              if (team.summary.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  team.summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: cs.onSurface.withValues(alpha: 0.78),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 12),
 
               // Rental code + Clone button

@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pokeforge_mobile/core/natures.dart';
 import 'package:pokeforge_mobile/models/database_models.dart';
@@ -8,6 +9,7 @@ import 'package:pokeforge_mobile/services/showdown_codec.dart';
 import 'package:pokeforge_mobile/services/stat_calculator.dart';
 import 'package:pokeforge_mobile/services/team_analyzer.dart';
 import 'package:pokeforge_mobile/services/type_calculator.dart';
+import 'package:pokeforge_mobile/widgets/skill_widgets.dart';
 
 void main() {
   final sampleCatalog = [
@@ -204,6 +206,89 @@ void main() {
       expect(user.initials, 'RK');
       expect(user.idToken, 'fb_token');
       expect(user.firebaseUid, 'uid_abc123');
+    });
+  });
+
+  group('Pokemon Skills (Moves & Abilities)', () {
+    test('calculates STAB and Tera double-STAB effective power', () {
+      const flareBlitz = MoveModel(
+        name: 'flare-blitz',
+        type: 'fire',
+        category: 'physical',
+        power: 120,
+        accuracy: 100,
+        pp: 15,
+        target: 'Single',
+      );
+      expect(flareBlitz.isStabFor(['fire', 'dark']), isTrue);
+      expect(flareBlitz.effectivePowerFor(['fire', 'dark']), 180);
+      expect(
+        flareBlitz.effectivePowerFor(['fire', 'dark'], teraType: 'fire'),
+        240,
+      );
+      expect(flareBlitz.isStabFor(['water']), isFalse);
+      expect(flareBlitz.effectivePowerFor(['water'], teraType: 'fire'), 180);
+    });
+
+    test('formats PokemonMoveEntry learn method badges properly', () {
+      expect(
+        const PokemonMoveEntry(slug: 'ember', learnMethod: 'level-up', level: 12)
+            .methodBadge,
+        'Lv.12',
+      );
+      expect(
+        const PokemonMoveEntry(slug: 'protect', learnMethod: 'machine')
+            .methodBadge,
+        'TM',
+      );
+    });
+
+    testWidgets('renders SkillMoveCard and SkillAbilityCard cleanly', (
+      tester,
+    ) async {
+      const move = MoveModel(
+        name: 'make-it-rain',
+        type: 'steel',
+        category: 'special',
+        power: 120,
+        accuracy: 100,
+        pp: 5,
+        target: 'All Adjacent Foes',
+        description: 'Lowers user Sp. Atk by 1 stage.',
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                SkillMoveCard(
+                  slug: 'make-it-rain',
+                  move: move,
+                  learnEntry: PokemonMoveEntry(
+                    slug: 'make-it-rain',
+                    learnMethod: 'level-up',
+                    level: 56,
+                  ),
+                  pokemonTypes: ['steel', 'ghost'],
+                ),
+                SkillAbilityCard(
+                  slot: PokemonAbilitySlot(name: 'good-as-gold'),
+                  info: AbilityModel(
+                    name: 'good-as-gold',
+                    description: 'Full immunity to status moves.',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('Make It Rain'), findsOneWidget);
+      expect(find.text('STAB ×1.5'), findsOneWidget);
+      expect(find.text('Lv.56'), findsOneWidget);
+      expect(find.text('Good As Gold'), findsOneWidget);
     });
   });
 }

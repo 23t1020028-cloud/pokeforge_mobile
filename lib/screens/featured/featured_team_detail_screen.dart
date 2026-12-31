@@ -8,6 +8,7 @@ import '../../providers/team_provider.dart';
 import '../../services/showdown_codec.dart';
 import '../../services/stat_calculator.dart';
 import '../../widgets/pokemon_sprite.dart';
+import '../../widgets/skill_widgets.dart';
 import '../../widgets/type_badge.dart';
 import '../pokedex/pokemon_detail_screen.dart';
 import '../team_builder/team_analysis_view.dart';
@@ -107,8 +108,13 @@ class FeaturedTeamDetailScreen extends StatelessWidget {
                               ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        Text(team.summary, style: const TextStyle(fontSize: 13)),
+                        if (team.summary.trim().isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            team.summary,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         InkWell(
                           onTap: () {
@@ -250,23 +256,33 @@ class FeaturedTeamDetailScreen extends StatelessWidget {
                                 final color = AppConstants.typeColor(
                                   mv?.type ?? 'normal',
                                 );
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
+                                return InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => showMoveDetailSheet(
+                                    context,
+                                    slug: mvSlug,
+                                    move: mv,
+                                    pokemonTypes: p.types,
+                                    teraType: m.teraType,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: color.withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: color.withValues(alpha: 0.45),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 5,
                                     ),
-                                  ),
-                                  child: Text(
-                                    AppConstants.titleCase(mvSlug),
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
+                                    decoration: BoxDecoration(
+                                      color: color.withValues(alpha: 0.16),
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: color.withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      AppConstants.titleCase(mvSlug),
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 );
