@@ -65,7 +65,7 @@
 ### 1. Clone & Install Dependencies
 
 ```bash
-git clone https://github.com/qckhanh195/pokeforge_mobile.git
+git clone https://github.com/23t1020028-cloud/pokeforge_mobile.git
 cd pokeforge_mobile
 
 flutter pub get
@@ -130,5 +130,5 @@ pokeforge_mobile/
 - **Fan-Made Notice:** PokéForge is an unofficial, non-commercial fan project. Pokémon and all respective character names and sprites are trademarks & © of Nintendo, Creatures Inc., GAME FREAK Inc., and The Pokémon Company.
 
 <div align="center">
-  <sub>Built with ❤️ for the Competitive Pokémon Community · MIT License</sub>
+  <sub>Học phần 'Lập trình ứng dụng cho các thiết bị di động' - HUSC · MIT License</sub>
 </div>
