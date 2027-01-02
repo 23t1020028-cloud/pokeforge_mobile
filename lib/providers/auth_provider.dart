@@ -22,7 +22,7 @@ class AuthProvider extends ChangeNotifier {
 
   /// Khóa dùng để lưu team theo từng user (hoặc 'guest' nếu chưa đăng nhập).
   String get storageUserKey =>
-      _user != null ? _user!.username.toLowerCase() : 'guest';
+      _user != null ? _user!.email.toLowerCase() : 'guest';
 
   Future<void> init() async {
     _user = await _authService.restoreSession();
@@ -30,12 +30,12 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> login(String username, String password) async {
+  Future<bool> login(String email, String password) async {
     _isLoading = true;
     _error = null;
     notifyListeners();
     try {
-      _user = await _authService.login(username: username, password: password);
+      _user = await _authService.login(email: email, password: password);
       return true;
     } on AuthException catch (e) {
       _error = e.message;
@@ -47,7 +47,6 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<bool> register({
-    required String username,
     required String email,
     required String password,
     required String fullName,
@@ -57,11 +56,26 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
     try {
       _user = await _authService.register(
-        username: username,
         email: email,
         password: password,
         fullName: fullName,
       );
+      return true;
+    } on AuthException catch (e) {
+      _error = e.message;
+      return false;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> loginWithGoogle() async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _user = await _authService.loginWithGoogle();
       return true;
     } on AuthException catch (e) {
       _error = e.message;

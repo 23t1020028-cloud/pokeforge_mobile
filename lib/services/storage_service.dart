@@ -7,7 +7,7 @@ class StorageService {
   static const _keySessionUser = 'pf_session_user';
   static const _keyLocalUsers = 'pf_local_users';
   static const _keyFavorites = 'pf_favorites';
-  static const _keyCachedPokemon = 'pf_cached_pokemon_v1';
+  static const _keyCachedPokemon = 'pf_cached_pokemon_v2';
   static const _keyClonedCount = 'pf_cloned_count';
 
   String _teamsKey(String userKey) => 'pf_teams_$userKey';

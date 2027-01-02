@@ -31,6 +31,44 @@
 
   <title>PokéForge – Pokédex & Doubles Team Builder</title>
   <link rel="manifest" href="manifest.json">
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyARtwchKtyzEWbW7_Wh8HUpW3nxkZh1MjI",
+      authDomain: "pokeforge-28d92.firebaseapp.com",
+      projectId: "pokeforge-28d92",
+      storageBucket: "pokeforge-28d92.firebasestorage.app",
+      messagingSenderId: "235975978467",
+      appId: "1:235975978467:web:363beed58a35fbc7c9c4d6",
+      measurementId: "G-LFSNB6VCXC"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+
+    window.pfSignInWithGoogle = async function () {
+      try {
+        const result = await signInWithPopup(auth, provider);
+        const user = result.user;
+        const idToken = await user.getIdToken();
+        return JSON.stringify({
+          idToken,
+          refreshToken: user.refreshToken || "",
+          email: user.email || "",
+          displayName: user.displayName || "",
+          photoUrl: user.photoURL || "",
+          uid: user.uid || ""
+        });
+      } catch (err) {
+        return JSON.stringify({
+          error: (err && err.message) ? err.message : "Đăng nhập Google thất bại."
+        });
+      }
+    };
+  </script>
 </head>
 <body>
   <!--

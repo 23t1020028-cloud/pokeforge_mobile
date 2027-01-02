@@ -7,21 +7,23 @@ import 'providers/team_provider.dart';
 import 'providers/theme_provider.dart';
 import 'screens/main_shell.dart';
 import 'services/auth_service.dart';
-import 'services/pokeapi_service.dart';
+import 'services/pokeforge_api_service.dart';
 import 'services/storage_service.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = StorageService();
   final authService = AuthService(storage);
-  final pokeApi = PokeApiService();
+  final serverApi = PokeforgeApiService();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider(storage)),
         ChangeNotifierProvider(create: (_) => AuthProvider(authService)),
-        ChangeNotifierProvider(create: (_) => PokedexProvider(pokeApi, storage)),
+        ChangeNotifierProvider(
+          create: (_) => PokedexProvider(storage, serverApi: serverApi),
+        ),
         ChangeNotifierProvider(create: (_) => TeamProvider(storage)),
       ],
       child: const PokeForgeApp(),

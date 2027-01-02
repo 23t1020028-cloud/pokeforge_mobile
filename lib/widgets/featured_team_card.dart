@@ -9,6 +9,7 @@ import 'pokemon_sprite.dart';
 class FeaturedTeamCard extends StatelessWidget {
   final FeaturedTeamModel team;
   final PokemonModel? Function(int id) resolvePokemon;
+  final String? Function(String slug)? resolveItemImage;
   final VoidCallback onTap;
   final VoidCallback onClone;
 
@@ -16,6 +17,7 @@ class FeaturedTeamCard extends StatelessWidget {
     super.key,
     required this.team,
     required this.resolvePokemon,
+    this.resolveItemImage,
     required this.onTap,
     required this.onClone,
   });
@@ -75,20 +77,22 @@ class FeaturedTeamCard extends StatelessWidget {
                     ),
                   ),
                   const Spacer(),
-                  const Icon(
-                    Icons.trending_up,
-                    size: 14,
-                    color: Color(0xFF10B981),
-                  ),
-                  const SizedBox(width: 3),
-                  Text(
-                    '${team.winRate.toStringAsFixed(1)}% WR',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
+                  if (team.winRate > 0) ...[
+                    const Icon(
+                      Icons.trending_up,
+                      size: 14,
                       color: Color(0xFF10B981),
                     ),
-                  ),
+                    const SizedBox(width: 3),
+                    Text(
+                      '${team.winRate.toStringAsFixed(1)}% WR',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF10B981),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 10),
@@ -165,7 +169,8 @@ class FeaturedTeamCard extends StatelessWidget {
                                     ),
                                     child: ClipOval(
                                       child: Image.network(
-                                        AppConstants.itemSpriteUrl(m.item!),
+                                        resolveItemImage?.call(m.item!) ??
+                                            AppConstants.itemSpriteUrl(m.item!),
                                         width: 15,
                                         height: 15,
                                         errorBuilder: (c, e, s) => Icon(
@@ -195,17 +200,19 @@ class FeaturedTeamCard extends StatelessWidget {
                   }).toList(),
                 ),
               ),
-              const SizedBox(height: 10),
-              Text(
-                team.summary,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  height: 1.35,
-                  color: cs.onSurface.withValues(alpha: 0.78),
+              if (team.summary.trim().isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  team.summary,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: cs.onSurface.withValues(alpha: 0.78),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 12),
 
               // Rental code + Clone button
@@ -268,7 +275,13 @@ class FeaturedTeamCard extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: onClone,
                     icon: const Icon(Icons.copy_all_rounded, size: 16),
-                    label: const Text('Clone'),
+                    label: const Text(
+                      'Clone',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -276,10 +289,6 @@ class FeaturedTeamCard extends StatelessWidget {
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),

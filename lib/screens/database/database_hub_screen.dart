@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/natures.dart';
 import '../../core/type_matrix.dart';
-import '../../data/seed_data.dart';
+import '../../providers/pokedex_provider.dart';
 import '../../services/type_calculator.dart';
+import '../../widgets/pagination_bar.dart';
+import '../../widgets/skill_widgets.dart';
 import '../../widgets/type_badge.dart';
+import '../pokedex/pokemon_detail_screen.dart';
 
 class DatabaseHubScreen extends StatelessWidget {
   const DatabaseHubScreen({super.key});
@@ -11,7 +16,7 @@ class DatabaseHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Tra cứu & Type Chart'),
@@ -23,6 +28,7 @@ class DatabaseHubScreen extends StatelessWidget {
               Tab(text: 'Moves'),
               Tab(text: 'Items'),
               Tab(text: 'Abilities'),
+              Tab(text: 'Natures'),
             ],
           ),
         ),
@@ -32,6 +38,7 @@ class DatabaseHubScreen extends StatelessWidget {
             _MovesTab(),
             _ItemsTab(),
             _AbilitiesTab(),
+            _NaturesTab(),
           ],
         ),
       ),
@@ -325,13 +332,15 @@ class _MovesTab extends StatefulWidget {
 }
 
 class _MovesTabState extends State<_MovesTab> {
+  static const int _pageSize = 20;
   String _query = '';
   String? _type;
   String? _cat;
+  int _page = 1;
 
   @override
   Widget build(BuildContext context) {
-    final list = SeedData.moves.where((m) {
+    final list = context.watch<PokedexProvider>().moves.where((m) {
       if (_type != null && m.type != _type) return false;
       if (_cat != null && m.category != _cat) return false;
       if (_query.isNotEmpty &&
@@ -340,6 +349,10 @@ class _MovesTabState extends State<_MovesTab> {
       }
       return true;
     }).toList();
+
+    final totalPages = (list.length / _pageSize).ceil().clamp(1, 999);
+    final safePage = _page.clamp(1, totalPages);
+    final pageList = list.skip((safePage - 1) * _pageSize).take(_pageSize).toList();
 
     return Column(
       children: [
@@ -352,7 +365,10 @@ class _MovesTabState extends State<_MovesTab> {
                   hintText: 'Tìm chiêu thức (vd: Fake Out, Make It Rain)...',
                   prefixIcon: Icon(Icons.search),
                 ),
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: (v) => setState(() {
+                  _query = v;
+                  _page = 1;
+                }),
               ),
               const SizedBox(height: 8),
               Row(
@@ -405,42 +421,26 @@ class _MovesTabState extends State<_MovesTab> {
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            itemCount: list.length,
+            itemCount: pageList.length,
             itemBuilder: (context, idx) {
-              final m = list[idx];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  title: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          m.displayName,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      TypeBadge(type: m.type, compact: true),
-                    ],
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 3),
-                      Text(
-                        '${AppConstants.titleCase(m.category)} · Power ${m.power ?? '—'} · Acc ${m.accuracy ?? '—'} · PP ${m.pp}${m.priority != 0 ? ' · Pri ${m.priority > 0 ? '+${m.priority}' : m.priority}' : ''}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(m.description, style: const TextStyle(fontSize: 12)),
-                    ],
-                  ),
+              final m = pageList[idx];
+              return SkillMoveCard(
+                slug: m.name,
+                move: m,
+                onTap: () => showMoveDetailSheet(
+                  context,
+                  slug: m.name,
+                  move: m,
                 ),
               );
             },
           ),
+        ),
+        PaginationBar(
+          currentPage: safePage,
+          totalPages: totalPages,
+          totalItems: list.length,
+          onPageChanged: (p) => setState(() => _page = p),
         ),
       ],
     );
@@ -455,13 +455,18 @@ class _ItemsTab extends StatefulWidget {
 }
 
 class _ItemsTabState extends State<_ItemsTab> {
+  static const int _pageSize = 20;
   String _query = '';
+  int _page = 1;
 
   @override
   Widget build(BuildContext context) {
-    final list = SeedData.items
+    final list = context.watch<PokedexProvider>().items
         .where((i) => i.displayName.toLowerCase().contains(_query.toLowerCase()))
         .toList();
+    final totalPages = (list.length / _pageSize).ceil().clamp(1, 999);
+    final safePage = _page.clamp(1, totalPages);
+    final pageList = list.skip((safePage - 1) * _pageSize).take(_pageSize).toList();
 
     return Column(
       children: [
@@ -472,15 +477,18 @@ class _ItemsTabState extends State<_ItemsTab> {
               hintText: 'Tìm vật phẩm (vd: Assault Vest, Choice Scarf)...',
               prefixIcon: Icon(Icons.search),
             ),
-            onChanged: (v) => setState(() => _query = v),
+            onChanged: (v) => setState(() {
+              _query = v;
+              _page = 1;
+            }),
           ),
         ),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            itemCount: list.length,
+            itemCount: pageList.length,
             itemBuilder: (context, idx) {
-              final item = list[idx];
+              final item = pageList[idx];
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
@@ -503,6 +511,12 @@ class _ItemsTabState extends State<_ItemsTab> {
             },
           ),
         ),
+        PaginationBar(
+          currentPage: safePage,
+          totalPages: totalPages,
+          totalItems: list.length,
+          onPageChanged: (p) => setState(() => _page = p),
+        ),
       ],
     );
   }
@@ -516,15 +530,20 @@ class _AbilitiesTab extends StatefulWidget {
 }
 
 class _AbilitiesTabState extends State<_AbilitiesTab> {
+  static const int _pageSize = 20;
   String _query = '';
+  int _page = 1;
 
   @override
   Widget build(BuildContext context) {
-    final list = SeedData.abilities
+    final list = context.watch<PokedexProvider>().abilities
         .where((a) =>
             a.displayName.toLowerCase().contains(_query.toLowerCase()) ||
             a.description.toLowerCase().contains(_query.toLowerCase()))
         .toList();
+    final totalPages = (list.length / _pageSize).ceil().clamp(1, 999);
+    final safePage = _page.clamp(1, totalPages);
+    final pageList = list.skip((safePage - 1) * _pageSize).take(_pageSize).toList();
 
     return Column(
       children: [
@@ -535,18 +554,37 @@ class _AbilitiesTabState extends State<_AbilitiesTab> {
               hintText: 'Tìm Ability (vd: Intimidate, Grassy Surge)...',
               prefixIcon: Icon(Icons.search),
             ),
-            onChanged: (v) => setState(() => _query = v),
+            onChanged: (v) => setState(() {
+              _query = v;
+              _page = 1;
+            }),
           ),
         ),
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            itemCount: list.length,
+            itemCount: pageList.length,
             itemBuilder: (context, idx) {
-              final ab = list[idx];
+              final ab = pageList[idx];
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
+                  onTap: () {
+                    final dex = context.read<PokedexProvider>();
+                    showAbilityDetailSheet(
+                      context,
+                      abilitySlug: ab.name,
+                      info: ab,
+                      owners: dex.pokemonWithAbility(ab.name),
+                      onTapPokemon: (p) {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PokemonDetailScreen(pokemon: p),
+                          ),
+                        );
+                      },
+                    );
+                  },
                   leading: const CircleAvatar(
                     child: Icon(Icons.auto_awesome, size: 18),
                   ),
@@ -558,12 +596,51 @@ class _AbilitiesTabState extends State<_AbilitiesTab> {
                     ab.description,
                     style: const TextStyle(fontSize: 12),
                   ),
+                  trailing: const Icon(Icons.chevron_right_rounded, size: 20),
                 ),
               );
             },
           ),
         ),
+        PaginationBar(
+          currentPage: safePage,
+          totalPages: totalPages,
+          totalItems: list.length,
+          onPageChanged: (p) => setState(() => _page = p),
+        ),
       ],
+    );
+  }
+}
+
+class _NaturesTab extends StatelessWidget {
+  const _NaturesTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final list = NaturesData.all;
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: list.length,
+      itemBuilder: (context, idx) {
+        final n = list[idx];
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          child: ListTile(
+            leading: const CircleAvatar(
+              child: Icon(Icons.psychology_outlined, size: 18),
+            ),
+            title: Text(
+              n.displayName,
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            trailing: Text(
+              n.effectLabel,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
+      },
     );
   }
 }

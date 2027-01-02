@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// Hằng số chung cho toàn bộ ứng dụng PokéForge (chuyển từ app/constants.py).
 class AppConstants {
   static const String appName = 'PokéForge';
-  static const String pokeApiBaseUrl = 'https://pokeapi.co/api/v2';
-  static const String dummyJsonBaseUrl = 'https://dummyjson.com';
+  static const String serverApiBaseUrl = 'https://pokeforge-server.onrender.com/api/v1';
+  static const String firebaseApiKey = 'AIzaSyARtwchKtyzEWbW7_Wh8HUpW3nxkZh1MjI';
 
   static const int maxEvPerStat = 252;
   static const int maxEvTotal = 510;

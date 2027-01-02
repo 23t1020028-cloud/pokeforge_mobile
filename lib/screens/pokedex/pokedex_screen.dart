@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../providers/team_provider.dart';
+import '../../widgets/pagination_bar.dart';
 import '../../widgets/pokemon_card.dart';
 import '../team_builder/team_editor_screen.dart';
 import 'pokemon_detail_screen.dart';
@@ -15,7 +16,9 @@ class PokedexScreen extends StatefulWidget {
 }
 
 class _PokedexScreenState extends State<PokedexScreen> {
+  static const int _pageSize = 24;
   final _searchCtrl = TextEditingController();
+  int _page = 1;
 
   @override
   void dispose() {
@@ -156,24 +159,33 @@ class _PokedexScreenState extends State<PokedexScreen> {
     final dex = context.watch<PokedexProvider>();
     final teamProv = context.read<TeamProvider>();
     final items = dex.filteredPokemon;
+    final totalItems = items.length;
+    final totalPages = (totalItems / _pageSize).ceil().clamp(1, 999);
+    final safePage = _page.clamp(1, totalPages);
+    final start = (safePage - 1) * _pageSize;
+    final pageItems = items.skip(start).take(_pageSize).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Text('Pokédex (${dex.totalCount})'),
         actions: [
           IconButton(
-            tooltip: 'Tải thêm từ PokéAPI',
+            tooltip: 'Đồng bộ từ pokeforge_server',
             icon: dex.isSyncing
                 ? const SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Icon(Icons.cloud_download_outlined),
+                : Icon(
+                    dex.connectedToServer
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_download_outlined,
+                  ),
             onPressed: dex.isSyncing
                 ? null
                 : () async {
-                    await dex.loadMoreFromPokeApi(count: 12);
+                    await dex.syncFromServer();
                     if (!context.mounted) return;
                     if (dex.syncMessage != null) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -267,7 +279,7 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                   ? null
                                   : () async {
                                       final found = await dex
-                                          .fetchSingleFromPokeApi(
+                                          .fetchSingleFromServer(
                                         _searchCtrl.text.trim(),
                                       );
                                       if (!context.mounted) return;
@@ -276,15 +288,15 @@ class _PokedexScreenState extends State<PokedexScreen> {
                                         SnackBar(
                                           content: Text(
                                             found != null
-                                                ? 'Đã tải ${found.displayName} từ PokéAPI!'
-                                                : 'Không tìm thấy trên PokéAPI.',
+                                                ? 'Đã tải ${found.displayName} từ server!'
+                                                : 'Không tìm thấy trên server.',
                                           ),
                                         ),
                                       );
                                     },
                               icon: const Icon(Icons.cloud_download),
                               label: Text(
-                                'Tìm "${_searchCtrl.text.trim()}" trên PokéAPI',
+                                'Tìm "${_searchCtrl.text.trim()}" trên server',
                               ),
                             ),
                           ],
@@ -304,9 +316,9 @@ class _PokedexScreenState extends State<PokedexScreen> {
                           crossAxisSpacing: 10,
                           childAspectRatio: ratio,
                         ),
-                        itemCount: items.length,
+                        itemCount: pageItems.length,
                         itemBuilder: (context, idx) {
-                          final p = items[idx];
+                          final p = pageItems[idx];
                           return PokemonCard(
                             pokemon: p,
                             isFavorite: dex.isFavorite(p.id),
@@ -324,9 +336,13 @@ class _PokedexScreenState extends State<PokedexScreen> {
                               target ??= await teamProv.createTeam(
                                 name: 'Đội của tôi',
                               );
+                              final updated =
+                                  await dex.ensureMovesForPokemon(p);
+                              final suggested = dex.suggestMovesFor(updated);
                               final err = await teamProv.addPokemonToTeam(
                                 teamId: target.id,
-                                pokemon: p,
+                                pokemon: updated,
+                                initialMoves: suggested,
                               );
                               if (!context.mounted) return;
                               if (err != null) {
@@ -367,6 +383,14 @@ class _PokedexScreenState extends State<PokedexScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: items.isEmpty
+          ? null
+          : PaginationBar(
+              currentPage: safePage,
+              totalPages: totalPages,
+              totalItems: totalItems,
+              onPageChanged: (p) => setState(() => _page = p),
+            ),
     );
   }
 }
