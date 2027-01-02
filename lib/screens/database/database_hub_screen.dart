@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/natures.dart';
+import '../../core/theme.dart';
 import '../../core/type_matrix.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../services/type_calculator.dart';
@@ -63,7 +64,7 @@ class _TypeChartTabState extends State<_TypeChartTab> {
     if (mult <= 0.25) return const Color(0xFF1E3A8A);
     if (mult < 1.0) return const Color(0xFF2563EB);
     if (mult >= 4.0) return const Color(0xFFDC2626);
-    if (mult > 1.0) return const Color(0xFFF59E0B);
+    if (mult > 1.0) return const Color(0xFFD97706);
     return Colors.transparent;
   }
 
@@ -209,29 +210,34 @@ class _TypeChartTabState extends State<_TypeChartTab> {
                       ),
                     ),
                     ...AppConstants.types.map(
-                      (d) => Container(
-                        width: 30,
-                        height: 24,
-                        alignment: Alignment.center,
-                        margin: const EdgeInsets.all(1),
-                        decoration: BoxDecoration(
-                          color: AppConstants.typeColor(d),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          d.substring(0, 3).toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w800,
+                      (d) {
+                        final bg = AppConstants.typeColor(d);
+                        return Container(
+                          width: 30,
+                          height: 24,
+                          alignment: Alignment.center,
+                          margin: const EdgeInsets.all(1),
+                          decoration: BoxDecoration(
+                            color: bg,
+                            borderRadius: BorderRadius.circular(4),
                           ),
-                        ),
-                      ),
+                          child: Text(
+                            d.substring(0, 3).toUpperCase(),
+                            style: TextStyle(
+                              color: AppTheme.onColoredBg(bg),
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
                 ...AppConstants.types.map(
-                  (a) => Row(
+                  (a) {
+                    final rowBg = AppConstants.typeColor(a);
+                    return Row(
                     children: [
                       Container(
                         width: 56,
@@ -239,13 +245,13 @@ class _TypeChartTabState extends State<_TypeChartTab> {
                         alignment: Alignment.center,
                         margin: const EdgeInsets.all(1),
                         decoration: BoxDecoration(
-                          color: AppConstants.typeColor(a),
+                          color: rowBg,
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
                           AppConstants.titleCase(a),
-                          style: const TextStyle(
-                            color: Colors.white,
+                          style: TextStyle(
+                            color: AppTheme.onColoredBg(rowBg),
                             fontSize: 9,
                             fontWeight: FontWeight.w800,
                           ),
@@ -280,7 +286,8 @@ class _TypeChartTabState extends State<_TypeChartTab> {
                         );
                       }),
                     ],
-                  ),
+                  );
+                  },
                 ),
               ],
             ),

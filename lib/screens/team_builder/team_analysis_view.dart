@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../models/team_model.dart';
 import '../../providers/pokedex_provider.dart';
 import '../../services/team_analyzer.dart';
@@ -22,6 +23,10 @@ class TeamAnalysisView extends StatelessWidget {
   Widget build(BuildContext context) {
     final dex = context.watch<PokedexProvider>();
     final cs = Theme.of(context).colorScheme;
+    final emeraldColor = AppTheme.emerald(context);
+    final amberColor = AppTheme.amber(context);
+    final dangerColor = AppTheme.danger(context);
+    final infoColor = AppTheme.info(context);
 
     final result = TeamAnalyzer.analyze(
       members: members,
@@ -57,15 +62,15 @@ class TeamAnalysisView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(
                         Icons.warning_amber_rounded,
-                        color: Color(0xFFF59E0B),
+                        color: amberColor,
                         size: 20,
                       ),
-                      SizedBox(width: 6),
-                      Text(
+                      const SizedBox(width: 6),
+                      const Text(
                         'Nhận xét & Cảnh báo cân bằng',
                         style: TextStyle(
                           fontSize: 15,
@@ -111,11 +116,11 @@ class TeamAnalysisView extends StatelessWidget {
                   children: [
                     _BalancePill('Physical', '${result.physicalCount}', cs.primary),
                     const SizedBox(width: 8),
-                    _BalancePill('Special', '${result.specialCount}', const Color(0xFFEC4899)),
+                    _BalancePill('Special', '${result.specialCount}', const Color(0xFFDB2777)),
                     const SizedBox(width: 8),
-                    _BalancePill('Mixed', '${result.mixedCount}', const Color(0xFFF59E0B)),
+                    _BalancePill('Mixed', '${result.mixedCount}', amberColor),
                     const SizedBox(width: 8),
-                    _BalancePill('Fast ≥100', '${result.fastCount}', const Color(0xFF10B981)),
+                    _BalancePill('Fast ≥100', '${result.fastCount}', emeraldColor),
                   ],
                 ),
               ],
@@ -293,7 +298,7 @@ class TeamAnalysisView extends StatelessWidget {
                         style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       flex: 2,
                       child: Text(
                         'Yếu',
@@ -301,11 +306,11 @@ class TeamAnalysisView extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFFEF4444),
+                          color: dangerColor,
                         ),
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       flex: 2,
                       child: Text(
                         'Kháng',
@@ -313,11 +318,11 @@ class TeamAnalysisView extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF10B981),
+                          color: emeraldColor,
                         ),
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       flex: 2,
                       child: Text(
                         'Miễn',
@@ -325,7 +330,7 @@ class TeamAnalysisView extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF60A5FA),
+                          color: infoColor,
                         ),
                       ),
                     ),
@@ -362,9 +367,7 @@ class TeamAnalysisView extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.w800,
-                              color: d.weak >= 2
-                                  ? const Color(0xFFEF4444)
-                                  : null,
+                              color: d.weak >= 2 ? dangerColor : null,
                             ),
                           ),
                         ),
@@ -375,9 +378,7 @@ class TeamAnalysisView extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: d.resist > 0
-                                  ? const Color(0xFF10B981)
-                                  : null,
+                              color: d.resist > 0 ? emeraldColor : null,
                             ),
                           ),
                         ),
@@ -388,9 +389,7 @@ class TeamAnalysisView extends StatelessWidget {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              color: d.immune > 0
-                                  ? const Color(0xFF60A5FA)
-                                  : null,
+                              color: d.immune > 0 ? infoColor : null,
                             ),
                           ),
                         ),

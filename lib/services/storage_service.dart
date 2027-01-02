@@ -15,7 +15,7 @@ class StorageService {
 
   Future<bool> loadIsDark() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyThemeDark) ?? true;
+    return prefs.getBool(_keyThemeDark) ?? false;
   }
 
   Future<void> saveIsDark(bool value) async {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/database_models.dart';
 import '../models/pokemon_model.dart';
 import '../services/type_calculator.dart';
@@ -96,8 +97,8 @@ class StabBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = isDoubleStab
-        ? const Color(0xFFF59E0B)
-        : const Color(0xFF10B981);
+        ? AppTheme.amber(context)
+        : AppTheme.emerald(context);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 6 : 8,
@@ -345,7 +346,7 @@ class _StatMicroChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = const Color(0xFF10B981);
+    final accent = AppTheme.emerald(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
@@ -398,7 +399,7 @@ class SkillAbilityCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final badgeColor =
-        slot.isHidden ? const Color(0xFFF59E0B) : cs.primary;
+        slot.isHidden ? AppTheme.amber(context) : cs.primary;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -612,7 +613,7 @@ Future<void> showMoveDetailSheet(
                       subValue: (isStab && mv.power != null && effPower != mv.power)
                           ? 'STAB → $effPower'
                           : null,
-                      accentColor: isStab ? const Color(0xFF10B981) : null,
+                      accentColor: isStab ? AppTheme.emerald(ctx) : null,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -639,8 +640,8 @@ Future<void> showMoveDetailSheet(
                           ? '+${mv.priority}'
                           : '${mv.priority}',
                       accentColor: mv.priority > 0
-                          ? const Color(0xFF10B981)
-                          : (mv.priority < 0 ? const Color(0xFFEF4444) : null),
+                          ? AppTheme.emerald(ctx)
+                          : (mv.priority < 0 ? AppTheme.danger(ctx) : null),
                     ),
                   ),
                 ],
@@ -685,19 +686,19 @@ Future<void> showMoveDetailSheet(
                   _SheetTypeRow(
                     label: 'Siêu hiệu quả ×2',
                     types: atkSummary.superEffective,
-                    color: const Color(0xFF10B981),
+                    color: AppTheme.emerald(ctx),
                   ),
                 if (atkSummary.notVeryEffective.isNotEmpty)
                   _SheetTypeRow(
                     label: 'Kém hiệu quả ×0.5',
                     types: atkSummary.notVeryEffective,
-                    color: const Color(0xFFF59E0B),
+                    color: AppTheme.amber(ctx),
                   ),
                 if (atkSummary.noEffect.isNotEmpty)
                   _SheetTypeRow(
                     label: 'Vô hiệu ×0',
                     types: atkSummary.noEffect,
-                    color: const Color(0xFFEF4444),
+                    color: AppTheme.danger(ctx),
                   ),
               ],
 
@@ -740,7 +741,7 @@ Future<void> showAbilityDetailSheet(
     showDragHandle: true,
     builder: (ctx) {
       final cs = Theme.of(ctx).colorScheme;
-      final badgeColor = isHidden ? const Color(0xFFF59E0B) : cs.primary;
+      final badgeColor = isHidden ? AppTheme.amber(ctx) : cs.primary;
 
       return DraggableScrollableSheet(
         expand: false,
@@ -871,16 +872,16 @@ Future<void> showAbilityDetailSheet(
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFF59E0B)
-                                  .withValues(alpha: 0.18),
+                              color: AppTheme.amber(ctx)
+                                  .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(5),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Hidden',
                               style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFFF59E0B),
+                                color: AppTheme.amber(ctx),
                               ),
                             ),
                           ),

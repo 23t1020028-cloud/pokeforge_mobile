@@ -3,7 +3,7 @@ import '../services/storage_service.dart';
 
 class ThemeProvider extends ChangeNotifier {
   final StorageService _storage;
-  bool _isDark = true;
+  bool _isDark = false;
 
   ThemeProvider(this._storage) {
     _load();

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/natures.dart';
+import '../../core/theme.dart';
 import '../../core/type_matrix.dart';
 import '../../models/database_models.dart';
 import '../../models/pokemon_model.dart';
@@ -1115,7 +1116,7 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: remainingEv < 4
-                          ? const Color(0xFF10B981)
+                          ? AppTheme.emerald(context)
                           : cs.onSurface.withValues(alpha: 0.72),
                     ),
                   ),
@@ -1149,9 +1150,9 @@ class _MemberEditorScreenState extends State<MemberEditorScreen> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     color: mod == 110
-                                        ? const Color(0xFF10B981)
+                                        ? AppTheme.emerald(context)
                                         : mod == 90
-                                            ? const Color(0xFFEF4444)
+                                            ? AppTheme.danger(context)
                                             : null,
                                   ),
                                 ),

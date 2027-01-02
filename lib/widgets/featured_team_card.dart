@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 import '../models/pokemon_model.dart';
 import '../models/team_model.dart';
 import 'pokemon_sprite.dart';
@@ -26,6 +27,8 @@ class FeaturedTeamCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final amberColor = AppTheme.amber(context);
+    final emeraldColor = AppTheme.emerald(context);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 14),
@@ -44,18 +47,18 @@ class FeaturedTeamCard extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withValues(alpha: 0.18),
+                      color: amberColor.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                        color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                        color: amberColor.withValues(alpha: 0.45),
                       ),
                     ),
                     child: Text(
                       team.eventTag,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFF59E0B),
+                        color: amberColor,
                       ),
                     ),
                   ),
@@ -78,18 +81,18 @@ class FeaturedTeamCard extends StatelessWidget {
                   ),
                   const Spacer(),
                   if (team.winRate > 0) ...[
-                    const Icon(
+                    Icon(
                       Icons.trending_up,
                       size: 14,
-                      color: Color(0xFF10B981),
+                      color: emeraldColor,
                     ),
                     const SizedBox(width: 3),
                     Text(
                       '${team.winRate.toStringAsFixed(1)}% WR',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFF10B981),
+                        color: emeraldColor,
                       ),
                     ),
                   ],

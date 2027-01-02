@@ -258,7 +258,7 @@ class AuthService {
     }
   }
 
-  /// Đăng nhập / đăng ký nhanh bằng Google (Firebase Auth Web Popup) và sync lên `pokeforge_server`.
+  /// Đăng nhập / đăng ký nhanh bằng Google (Mobile native Google Sign-In + Web Popup) và sync lên `pokeforge_server`.
   Future<UserModel> loginWithGoogle() async {
     try {
       final result = await signInWithGoogleImpl();
@@ -394,6 +394,9 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    try {
+      await signOutGoogleImpl();
+    } catch (_) {}
     try {
       await _client
           .post(Uri.parse('$_serverBaseUrl/auth/logout'))

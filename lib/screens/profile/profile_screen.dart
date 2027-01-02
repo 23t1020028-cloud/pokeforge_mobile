@@ -116,7 +116,7 @@ class ProfileScreen extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  favColor.withValues(alpha: 0.85),
+                  Color.lerp(favColor, const Color(0xFF0F172A), 0.35)!,
                   const Color(0xFF1E293B),
                 ],
                 begin: Alignment.topLeft,

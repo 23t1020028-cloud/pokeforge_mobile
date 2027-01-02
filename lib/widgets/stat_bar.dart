@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 
 class StatBar extends StatelessWidget {
   final String label;
@@ -20,9 +21,9 @@ class StatBar extends StatelessWidget {
     final ratio = (value / maxValue).clamp(0.0, 1.0);
     final barColor = AppConstants.statColor(value);
     final modColor = modifier == '+'
-        ? const Color(0xFF10B981)
+        ? AppTheme.emerald(context)
         : modifier == '-'
-            ? const Color(0xFFEF4444)
+            ? AppTheme.danger(context)
             : null;
 
     return Padding(

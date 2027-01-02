@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/theme.dart';
 import '../../models/database_models.dart';
 import '../../models/pokemon_model.dart';
 import '../../providers/pokedex_provider.dart';
@@ -473,16 +474,16 @@ class _PokemonDetailScreenState extends State<PokemonDetailScreen> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF10B981)
+                              color: AppTheme.emerald(context)
                                   .withValues(alpha: 0.16),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
                               '$stabCount STAB',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                color: Color(0xFF10B981),
+                                color: AppTheme.emerald(context),
                               ),
                             ),
                           ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/constants.dart';
+import '../core/theme.dart';
 
 class TypeBadge extends StatelessWidget {
   final String type;
@@ -53,6 +54,7 @@ class TypeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = AppConstants.typeColor(type);
+    final fg = AppTheme.onColoredBg(bg);
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: compact ? 7 : 10,
@@ -74,14 +76,14 @@ class TypeBadge extends StatelessWidget {
         children: [
           Icon(
             _iconForType(type),
-            color: Colors.white,
+            color: fg,
             size: compact ? 11 : 13,
           ),
           SizedBox(width: compact ? 3 : 4),
           Text(
             AppConstants.titleCase(type),
             style: TextStyle(
-              color: Colors.white,
+              color: fg,
               fontSize: compact ? 10 : 11.5,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.3,

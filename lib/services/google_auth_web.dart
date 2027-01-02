@@ -1,26 +1,9 @@
 import 'dart:convert';
 import 'dart:js_interop';
+import 'google_auth_result.dart';
 
 @JS('pfSignInWithGoogle')
 external JSPromise<JSString> _pfSignInWithGoogle();
-
-class GoogleAuthResult {
-  final String idToken;
-  final String? refreshToken;
-  final String? email;
-  final String? displayName;
-  final String? photoUrl;
-  final String? uid;
-
-  const GoogleAuthResult({
-    required this.idToken,
-    this.refreshToken,
-    this.email,
-    this.displayName,
-    this.photoUrl,
-    this.uid,
-  });
-}
 
 Future<GoogleAuthResult> signInWithGoogleImpl() async {
   final raw = (await _pfSignInWithGoogle().toDart).toDart;
@@ -41,3 +24,5 @@ Future<GoogleAuthResult> signInWithGoogleImpl() async {
     uid: data['uid']?.toString(),
   );
 }
+
+Future<void> signOutGoogleImpl() async {}
