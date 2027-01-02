@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// Logo quả cầu Pokémon sắc nét vẽ bằng CustomPainter (không phụ thuộc mạng/SVG).
+/// Logo chính thức của ứng dụng PokéForge (hiển thị từ asset `assets/images/app_logo.png`,
+/// có fallback sang CustomPainter nếu chạy trong môi trường test độc lập).
 class PokeballLogo extends StatelessWidget {
   final double size;
 
@@ -8,10 +9,20 @@ class PokeballLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(painter: _PokeballPainter()),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(size * 0.24),
+      child: Image.asset(
+        'assets/images/app_logo.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(painter: _PokeballPainter()),
+        ),
+      ),
     );
   }
 }
@@ -23,7 +34,6 @@ class _PokeballPainter extends CustomPainter {
     final radius = size.width / 2;
     final strokeW = size.width * 0.08;
 
-    // Nửa trên màu đỏ
     final topPaint = Paint()..color = const Color(0xFFEF4444);
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeW / 2),
@@ -33,7 +43,6 @@ class _PokeballPainter extends CustomPainter {
       topPaint,
     );
 
-    // Nửa dưới màu trắng
     final bottomPaint = Paint()..color = Colors.white;
     canvas.drawArc(
       Rect.fromCircle(center: center, radius: radius - strokeW / 2),
@@ -43,7 +52,6 @@ class _PokeballPainter extends CustomPainter {
       bottomPaint,
     );
 
-    // Viền ngoài & đường ngang giữa
     final borderPaint = Paint()
       ..color = const Color(0xFF1E293B)
       ..style = PaintingStyle.stroke
@@ -56,9 +64,12 @@ class _PokeballPainter extends CustomPainter {
       borderPaint,
     );
 
-    // Nút tròn giữa
     final outerBtn = radius * 0.30;
-    canvas.drawCircle(center, outerBtn, Paint()..color = const Color(0xFF1E293B));
+    canvas.drawCircle(
+      center,
+      outerBtn,
+      Paint()..color = const Color(0xFF1E293B),
+    );
     canvas.drawCircle(center, outerBtn * 0.62, Paint()..color = Colors.white);
   }
 

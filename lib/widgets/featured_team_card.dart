@@ -275,7 +275,13 @@ class FeaturedTeamCard extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: onClone,
                     icon: const Icon(Icons.copy_all_rounded, size: 16),
-                    label: const Text('Clone'),
+                    label: const Text(
+                      'Clone',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -283,10 +289,6 @@ class FeaturedTeamCard extends StatelessWidget {
                       ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(10),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
